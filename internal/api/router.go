@@ -78,6 +78,28 @@ func NewRouter(db *store.DB, devMode bool, distFS fs.FS) http.Handler {
 		r.With(middleware.RequireAdmin).Get("/api/v1/users", s.handleListUsers)
 
 		r.Get("/ws/metrics", s.handleWebSocket)
+
+		// Tunnels
+		r.Get("/api/v1/tunnels", s.handleListTunnels)
+		r.Get("/api/v1/tunnels/{id}", s.handleGetTunnel)
+		r.With(middleware.RequireRole("operator")).Post("/api/v1/tunnels", s.handleCreateTunnel)
+		r.With(middleware.RequireRole("operator")).Delete("/api/v1/tunnels/{id}", s.handleDeleteTunnel)
+		r.With(middleware.RequireRole("operator")).Post("/api/v1/tunnels/{id}/toggle", s.handleToggleTunnel)
+
+		// Certificates
+		r.Get("/api/v1/certs", s.handleListCerts)
+		r.Get("/api/v1/certs/{id}", s.handleGetCert)
+		r.With(middleware.RequireAdmin).Delete("/api/v1/certs/{id}", s.handleDeleteCert)
+		r.With(middleware.RequireAdmin).Post("/api/v1/certs/csr", s.handleGenerateCSR)
+
+		// Network
+		r.Get("/api/v1/network/interfaces", s.handleListInterfaces)
+		r.Get("/api/v1/network/routes", s.handleListRoutes)
+		r.With(middleware.RequireAdmin).Post("/api/v1/network/routes", s.handleAddRoute)
+		r.With(middleware.RequireAdmin).Delete("/api/v1/network/routes/{id}", s.handleDeleteRoute)
+		r.Get("/api/v1/network/firewall", s.handleListFirewallRules)
+		r.With(middleware.RequireAdmin).Post("/api/v1/network/firewall", s.handleAddFirewallRule)
+		r.With(middleware.RequireAdmin).Delete("/api/v1/network/firewall/{id}", s.handleDeleteFirewallRule)
 	})
 
 	// Serve React SPA

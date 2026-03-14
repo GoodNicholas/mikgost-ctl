@@ -18,6 +18,15 @@ import { useAuthStore } from './stores/authStore';
 import Login from './pages/Login';
 import Dashboard from './pages/Dashboard';
 import KemProfiles from './pages/crypto/KemProfiles';
+import Benchmark from './pages/crypto/Benchmark';
+import TunnelList from './pages/tunnels/TunnelList';
+import Certificates from './pages/certs/Certificates';
+import Interfaces from './pages/network/Interfaces';
+import RoutesPage from './pages/network/Routes';
+import Firewall from './pages/network/Firewall';
+import AuditLog from './pages/monitoring/AuditLog';
+import Users from './pages/system/Users';
+import Diagnostics from './pages/system/Diagnostics';
 
 function Placeholder({ title }: { title: string }) {
   return (
@@ -149,19 +158,19 @@ export default function App() {
       <Routes>
         <Route path="/dashboard" element={<Dashboard />} />
         <Route path="/crypto/profiles" element={<KemProfiles />} />
-        <Route path="/crypto/benchmark" element={<Placeholder title={t('nav.benchmark')} />} />
-        <Route path="/tunnels" element={<Placeholder title={t('nav.tunnels')} />} />
-        <Route path="/certs" element={<Placeholder title={t('nav.certs')} />} />
-        <Route path="/network/interfaces" element={<Placeholder title={t('nav.interfaces')} />} />
-        <Route path="/network/routes" element={<Placeholder title={t('nav.routes')} />} />
-        <Route path="/network/firewall" element={<Placeholder title={t('nav.firewall')} />} />
+        <Route path="/crypto/benchmark" element={<Benchmark />} />
+        <Route path="/tunnels" element={<TunnelList />} />
+        <Route path="/certs" element={<Certificates />} />
+        <Route path="/network/interfaces" element={<Interfaces />} />
+        <Route path="/network/routes" element={<RoutesPage />} />
+        <Route path="/network/firewall" element={<Firewall />} />
         <Route path="/security/anomaly" element={<Placeholder title={t('nav.anomaly')} />} />
         <Route path="/security/hwrot" element={<Placeholder title={t('nav.hwrot')} />} />
-        <Route path="/monitoring/logs" element={<Placeholder title={t('nav.logs')} />} />
-        <Route path="/system/users" element={<Placeholder title={t('nav.users')} />} />
+        <Route path="/monitoring/logs" element={<AuditLog />} />
+        <Route path="/system/users" element={<Users />} />
         <Route path="/system/backup" element={<Placeholder title={t('nav.backup')} />} />
         <Route path="/system/firmware" element={<Placeholder title={t('nav.firmware')} />} />
-        <Route path="/system/diagnostics" element={<Placeholder title={t('nav.diagnostics')} />} />
+        <Route path="/system/diagnostics" element={<Diagnostics />} />
         <Route path="/" element={<Navigate to="/dashboard" replace />} />
         <Route path="*" element={<Navigate to="/dashboard" replace />} />
       </Routes>
