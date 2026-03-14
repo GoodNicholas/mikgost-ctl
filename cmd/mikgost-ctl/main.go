@@ -2,12 +2,19 @@ package main
 
 import (
 	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
 	"crypto/tls"
+	"crypto/x509"
+	"crypto/x509/pkix"
 	"embed"
 	"flag"
 	"fmt"
 	"io/fs"
 	"log/slog"
+	"math/big"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -61,20 +68,38 @@ func main() {
 		IdleTimeout:  60 * time.Second,
 	}
 
-	if !*devMode && *certFile != "" && *keyFile != "" {
+	// Always use TLS — auto-generate self-signed cert if none provided
+	if *certFile != "" && *keyFile != "" {
 		srv.TLSConfig = &tls.Config{
 			MinVersion: tls.VersionTLS13,
 		}
+	} else {
+		tlsCert, err := generateSelfSignedCert()
+		if err != nil {
+			slog.Error("failed to generate self-signed cert", "error", err)
+			os.Exit(1)
+		}
+		srv.TLSConfig = &tls.Config{
+			MinVersion:   tls.VersionTLS13,
+			Certificates: []tls.Certificate{tlsCert},
+		}
+		slog.Info("generated self-signed TLS certificate (valid 1 year)")
 	}
 
 	go func() {
 		var err error
-		if *devMode || *certFile == "" {
-			slog.Info("starting HTTP server (dev mode)", "addr", *bind)
-			err = srv.ListenAndServe()
-		} else {
-			slog.Info("starting HTTPS server", "addr", *bind)
+		if *certFile != "" && *keyFile != "" {
+			slog.Info("starting HTTPS server (user cert)", "addr", *bind)
 			err = srv.ListenAndServeTLS(*certFile, *keyFile)
+		} else {
+			// TLS config already has the auto-generated cert
+			ln, lnErr := tls.Listen("tcp", *bind, srv.TLSConfig)
+			if lnErr != nil {
+				slog.Error("listen error", "error", lnErr)
+				os.Exit(1)
+			}
+			slog.Info("starting HTTPS server (auto-TLS)", "addr", *bind)
+			err = srv.Serve(ln)
 		}
 		if err != nil && err != http.ErrServerClosed {
 			slog.Error("server error", "error", err)
@@ -82,7 +107,7 @@ func main() {
 		}
 	}()
 
-	fmt.Printf("mikgost-ctl %s listening on %s\n", version, *bind)
+	fmt.Printf("mikgost-ctl %s listening on https://%s\n", version, *bind)
 
 	quit := make(chan os.Signal, 1)
 	signal.Notify(quit, syscall.SIGINT, syscall.SIGTERM)
@@ -95,4 +120,38 @@ func main() {
 		slog.Error("shutdown error", "error", err)
 	}
 	slog.Info("server stopped")
+}
+
+func generateSelfSignedCert() (tls.Certificate, error) {
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		return tls.Certificate{}, err
+	}
+
+	serial, _ := rand.Int(rand.Reader, new(big.Int).Lsh(big.NewInt(1), 128))
+
+	tmpl := &x509.Certificate{
+		SerialNumber: serial,
+		Subject: pkix.Name{
+			Organization: []string{"MIK-GOST"},
+			CommonName:   "mikgost-ctl",
+		},
+		NotBefore:             time.Now(),
+		NotAfter:              time.Now().Add(365 * 24 * time.Hour),
+		KeyUsage:              x509.KeyUsageDigitalSignature | x509.KeyUsageKeyEncipherment,
+		ExtKeyUsage:           []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
+		BasicConstraintsValid: true,
+		IPAddresses:           []net.IP{net.ParseIP("0.0.0.0"), net.ParseIP("127.0.0.1"), net.ParseIP("192.168.1.226")},
+		DNSNames:              []string{"localhost", "mikgost.local"},
+	}
+
+	certDER, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
+	if err != nil {
+		return tls.Certificate{}, err
+	}
+
+	return tls.Certificate{
+		Certificate: [][]byte{certDER},
+		PrivateKey:  key,
+	}, nil
 }
