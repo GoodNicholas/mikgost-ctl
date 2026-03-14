@@ -14,7 +14,8 @@ class WebSocketClient {
     const token = useAuthStore.getState().accessToken;
     if (!token) return;
 
-    const wsBase = import.meta.env.DEV ? 'ws://localhost:8443' : `wss://${window.location.host}`;
+    const wsProto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+    const wsBase = import.meta.env.DEV ? 'ws://localhost:8443' : `${wsProto}//${window.location.host}`;
     this.ws = new WebSocket(`${wsBase}/ws/metrics?token=${token}`);
 
     this.ws.onopen = () => {

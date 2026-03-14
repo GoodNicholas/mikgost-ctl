@@ -125,7 +125,7 @@ func getRAM() RAMMetrics {
 func getTemperature() float64 {
 	data, err := os.ReadFile("/sys/class/thermal/thermal_zone0/temp")
 	if err != nil {
-		return 38.0 + rand.Float64()*10
+		return math.Round((38.0+rand.Float64()*10)*10) / 10
 	}
 	millideg, _ := strconv.Atoi(strings.TrimSpace(string(data)))
 	return math.Round(float64(millideg)/100) / 10

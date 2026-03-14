@@ -103,6 +103,7 @@ export default function Dashboard() {
             <Statistic
               title={t('dashboard.temperature')}
               value={m?.temperature ?? 0}
+              precision={1}
               suffix="°C"
               valueStyle={{ color: m && m.temperature > 70 ? '#FF4D4F' : m && m.temperature > 55 ? '#FAAD14' : '#52C41A' }}
             />
