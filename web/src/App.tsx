@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import { Routes, Route, Navigate, useNavigate, useLocation } from 'react-router-dom';
 import { ProLayout } from '@ant-design/pro-components';
 import {
@@ -18,68 +19,6 @@ import Login from './pages/Login';
 import Dashboard from './pages/Dashboard';
 import KemProfiles from './pages/crypto/KemProfiles';
 
-const menuRoutes = {
-  routes: [
-    { path: '/dashboard', name: 'nav.dashboard', icon: <DashboardOutlined /> },
-    {
-      path: '/crypto',
-      name: 'nav.crypto',
-      icon: <LockOutlined />,
-      routes: [
-        { path: '/crypto/profiles', name: 'nav.kemProfiles' },
-        { path: '/crypto/benchmark', name: 'nav.benchmark' },
-      ],
-    },
-    {
-      path: '/tunnels',
-      name: 'nav.tunnels',
-      icon: <ApiOutlined />,
-      routes: [
-        { path: '/tunnels', name: 'nav.tunnelList' },
-      ],
-    },
-    { path: '/certs', name: 'nav.certs', icon: <SafetyCertificateOutlined /> },
-    {
-      path: '/network',
-      name: 'nav.network',
-      icon: <GlobalOutlined />,
-      routes: [
-        { path: '/network/interfaces', name: 'nav.interfaces' },
-        { path: '/network/routes', name: 'nav.routes' },
-        { path: '/network/firewall', name: 'nav.firewall' },
-      ],
-    },
-    {
-      path: '/security',
-      name: 'nav.security',
-      icon: <SafetyOutlined />,
-      routes: [
-        { path: '/security/anomaly', name: 'nav.anomaly' },
-        { path: '/security/hwrot', name: 'nav.hwrot' },
-      ],
-    },
-    {
-      path: '/monitoring',
-      name: 'nav.monitoring',
-      icon: <MonitorOutlined />,
-      routes: [
-        { path: '/monitoring/logs', name: 'nav.logs' },
-      ],
-    },
-    {
-      path: '/system',
-      name: 'nav.system',
-      icon: <SettingOutlined />,
-      routes: [
-        { path: '/system/users', name: 'nav.users' },
-        { path: '/system/backup', name: 'nav.backup' },
-        { path: '/system/firmware', name: 'nav.firmware' },
-        { path: '/system/diagnostics', name: 'nav.diagnostics' },
-      ],
-    },
-  ],
-};
-
 function Placeholder({ title }: { title: string }) {
   return (
     <div style={{ padding: 24, textAlign: 'center', color: '#888' }}>
@@ -94,6 +33,67 @@ export default function App() {
   const navigate = useNavigate();
   const location = useLocation();
   const { isAuthenticated, user, logout } = useAuthStore();
+
+  const menuRoutes = useMemo(
+    () => ({
+      routes: [
+        { path: '/dashboard', name: t('nav.dashboard'), icon: <DashboardOutlined /> },
+        {
+          path: '/crypto',
+          name: t('nav.crypto'),
+          icon: <LockOutlined />,
+          routes: [
+            { path: '/crypto/profiles', name: t('nav.kemProfiles') },
+            { path: '/crypto/benchmark', name: t('nav.benchmark') },
+          ],
+        },
+        {
+          path: '/tunnels',
+          name: t('nav.tunnels'),
+          icon: <ApiOutlined />,
+          routes: [{ path: '/tunnels', name: t('nav.tunnelList') }],
+        },
+        { path: '/certs', name: t('nav.certs'), icon: <SafetyCertificateOutlined /> },
+        {
+          path: '/network',
+          name: t('nav.network'),
+          icon: <GlobalOutlined />,
+          routes: [
+            { path: '/network/interfaces', name: t('nav.interfaces') },
+            { path: '/network/routes', name: t('nav.routes') },
+            { path: '/network/firewall', name: t('nav.firewall') },
+          ],
+        },
+        {
+          path: '/security',
+          name: t('nav.security'),
+          icon: <SafetyOutlined />,
+          routes: [
+            { path: '/security/anomaly', name: t('nav.anomaly') },
+            { path: '/security/hwrot', name: t('nav.hwrot') },
+          ],
+        },
+        {
+          path: '/monitoring',
+          name: t('nav.monitoring'),
+          icon: <MonitorOutlined />,
+          routes: [{ path: '/monitoring/logs', name: t('nav.logs') }],
+        },
+        {
+          path: '/system',
+          name: t('nav.system'),
+          icon: <SettingOutlined />,
+          routes: [
+            { path: '/system/users', name: t('nav.users') },
+            { path: '/system/backup', name: t('nav.backup') },
+            { path: '/system/firmware', name: t('nav.firmware') },
+            { path: '/system/diagnostics', name: t('nav.diagnostics') },
+          ],
+        },
+      ],
+    }),
+    [t]
+  );
 
   if (!isAuthenticated) {
     return (
@@ -117,13 +117,6 @@ export default function App() {
       menuItemRender={(item, dom) => (
         <div onClick={() => item.path && navigate(item.path)}>{dom}</div>
       )}
-      menuDataRender={(menuData: any[]) =>
-        menuData.map((item: any) => ({
-          ...item,
-          name: t(item.name || ''),
-          routes: item.routes?.map((sub: any) => ({ ...sub, name: t(sub.name || '') })),
-        }))
-      }
       avatarProps={{
         size: 'small',
         title: user?.username,
@@ -156,19 +149,19 @@ export default function App() {
       <Routes>
         <Route path="/dashboard" element={<Dashboard />} />
         <Route path="/crypto/profiles" element={<KemProfiles />} />
-        <Route path="/crypto/benchmark" element={<Placeholder title="Бенчмарк" />} />
-        <Route path="/tunnels" element={<Placeholder title="Туннели" />} />
-        <Route path="/certs" element={<Placeholder title="Сертификаты" />} />
-        <Route path="/network/interfaces" element={<Placeholder title="Интерфейсы" />} />
-        <Route path="/network/routes" element={<Placeholder title="Маршрутизация" />} />
-        <Route path="/network/firewall" element={<Placeholder title="Межсетевой экран" />} />
-        <Route path="/security/anomaly" element={<Placeholder title="NPU Anomaly" />} />
-        <Route path="/security/hwrot" element={<Placeholder title="HW Root of Trust" />} />
-        <Route path="/monitoring/logs" element={<Placeholder title="Журналы" />} />
-        <Route path="/system/users" element={<Placeholder title="Пользователи" />} />
-        <Route path="/system/backup" element={<Placeholder title="Backup / Restore" />} />
-        <Route path="/system/firmware" element={<Placeholder title="Обновление ПО" />} />
-        <Route path="/system/diagnostics" element={<Placeholder title="Диагностика" />} />
+        <Route path="/crypto/benchmark" element={<Placeholder title={t('nav.benchmark')} />} />
+        <Route path="/tunnels" element={<Placeholder title={t('nav.tunnels')} />} />
+        <Route path="/certs" element={<Placeholder title={t('nav.certs')} />} />
+        <Route path="/network/interfaces" element={<Placeholder title={t('nav.interfaces')} />} />
+        <Route path="/network/routes" element={<Placeholder title={t('nav.routes')} />} />
+        <Route path="/network/firewall" element={<Placeholder title={t('nav.firewall')} />} />
+        <Route path="/security/anomaly" element={<Placeholder title={t('nav.anomaly')} />} />
+        <Route path="/security/hwrot" element={<Placeholder title={t('nav.hwrot')} />} />
+        <Route path="/monitoring/logs" element={<Placeholder title={t('nav.logs')} />} />
+        <Route path="/system/users" element={<Placeholder title={t('nav.users')} />} />
+        <Route path="/system/backup" element={<Placeholder title={t('nav.backup')} />} />
+        <Route path="/system/firmware" element={<Placeholder title={t('nav.firmware')} />} />
+        <Route path="/system/diagnostics" element={<Placeholder title={t('nav.diagnostics')} />} />
         <Route path="/" element={<Navigate to="/dashboard" replace />} />
         <Route path="*" element={<Navigate to="/dashboard" replace />} />
       </Routes>

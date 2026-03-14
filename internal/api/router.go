@@ -82,20 +82,20 @@ func NewRouter(db *store.DB, devMode bool, distFS fs.FS) http.Handler {
 
 	// Serve React SPA
 	if distFS != nil {
+		indexHTML, _ := fs.ReadFile(distFS, "index.html")
 		fileServer := http.FileServer(http.FS(distFS))
 		r.Get("/*", func(w http.ResponseWriter, r *http.Request) {
 			path := strings.TrimPrefix(r.URL.Path, "/")
-			if path == "" {
-				path = "index.html"
+			if path != "" {
+				if f, err := distFS.Open(path); err == nil {
+					f.Close()
+					fileServer.ServeHTTP(w, r)
+					return
+				}
 			}
-			f, err := distFS.Open(path)
-			if err != nil {
-				r.URL.Path = "/index.html"
-				fileServer.ServeHTTP(w, r)
-				return
-			}
-			f.Close()
-			fileServer.ServeHTTP(w, r)
+			// SPA fallback: serve index.html for all unknown routes
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			w.Write(indexHTML)
 		})
 	} else {
 		slog.Warn("no embedded frontend, API-only mode")
