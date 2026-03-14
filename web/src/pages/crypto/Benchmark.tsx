@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Card, Button, InputNumber, Space, Table, message, Typography } from 'antd';
+import { Card, Button, InputNumber, Space, Table, message, Typography, Tag } from 'antd';
 import { ThunderboltOutlined, BarChartOutlined } from '@ant-design/icons';
 import api from '../../api/client';
 
@@ -9,7 +9,11 @@ interface BenchmarkResult {
   kem_id: string;
   handshake_latency_ms: number;
   throughput_mbps: number;
+  keygen_us: number;
+  encaps_us: number;
   iterations: number;
+  status: string;
+  proxy_algorithm: string;
 }
 
 export default function Benchmark() {
@@ -41,6 +45,20 @@ export default function Benchmark() {
       render: (id: string) => <Text strong>{id.toUpperCase()}</Text>,
     },
     {
+      title: 'Keygen (мкс)',
+      dataIndex: 'keygen_us',
+      key: 'keygen',
+      sorter: (a: BenchmarkResult, b: BenchmarkResult) => a.keygen_us - b.keygen_us,
+      render: (v: number) => v?.toFixed(1) ?? '—',
+    },
+    {
+      title: 'Encaps (мкс)',
+      dataIndex: 'encaps_us',
+      key: 'encaps',
+      sorter: (a: BenchmarkResult, b: BenchmarkResult) => a.encaps_us - b.encaps_us,
+      render: (v: number) => v?.toFixed(1) ?? '—',
+    },
+    {
       title: 'Handshake (мс)',
       dataIndex: 'handshake_latency_ms',
       key: 'latency',
@@ -48,11 +66,17 @@ export default function Benchmark() {
       render: (v: number) => <Text style={{ color: v > 1 ? '#FAAD14' : '#52C41A' }}>{v.toFixed(3)}</Text>,
     },
     {
-      title: 'Пропускная способность (Мбит/с)',
+      title: 'Throughput (Мбит/с)',
       dataIndex: 'throughput_mbps',
       key: 'throughput',
       sorter: (a: BenchmarkResult, b: BenchmarkResult) => a.throughput_mbps - b.throughput_mbps,
       render: (v: number) => <Text style={{ color: v > 500 ? '#52C41A' : '#FAAD14' }}>{v.toFixed(1)}</Text>,
+    },
+    {
+      title: 'Прокси',
+      dataIndex: 'proxy_algorithm',
+      key: 'proxy',
+      render: (v: string) => <Tag>{v}</Tag>,
     },
     {
       title: 'Итерации',
@@ -61,7 +85,6 @@ export default function Benchmark() {
     },
   ];
 
-  // Simple bar chart using SVG
   const maxThroughput = Math.max(...results.map(r => r.throughput_mbps), 1);
 
   return (
@@ -80,6 +103,14 @@ export default function Benchmark() {
           </Space>
         }
       >
+        {results.length > 0 && results[0].status === 'ipc_proxy' && (
+          <div style={{ marginBottom: 12 }}>
+            <Tag color="orange">IPC прокси</Tag>
+            <Text type="secondary" style={{ fontSize: 12 }}>
+              Измерено через Go crypto stdlib. Реальные KEM-модули — после подключения IPC к криптоядру.
+            </Text>
+          </div>
+        )}
         <Table
           dataSource={results}
           columns={columns}

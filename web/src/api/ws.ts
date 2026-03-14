@@ -1,4 +1,5 @@
 import { useAuthStore } from '../stores/authStore';
+import api from './client';
 
 type MessageHandler = (data: any) => void;
 
@@ -9,17 +10,39 @@ class WebSocketClient {
   private reconnectDelay = 1000;
   private maxReconnectDelay = 30000;
   private channels: string[] = ['metrics'];
+  private wsFailCount = 0;
+  private pollingInterval: ReturnType<typeof setInterval> | null = null;
 
   connect() {
     const token = useAuthStore.getState().accessToken;
     if (!token) return;
 
+    // If WebSocket has failed multiple times, switch to REST polling
+    if (this.wsFailCount >= 3) {
+      this.startPolling();
+      return;
+    }
+
     const wsProto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
     const wsBase = import.meta.env.DEV ? 'ws://localhost:8443' : `${wsProto}//${window.location.host}`;
     this.ws = new WebSocket(`${wsBase}/ws/metrics?token=${token}`);
 
+    const connectTimeout = setTimeout(() => {
+      // If WebSocket hasn't opened in 5 seconds, it's probably blocked (Safari)
+      if (this.ws?.readyState !== WebSocket.OPEN) {
+        this.ws?.close();
+        this.wsFailCount++;
+        if (this.wsFailCount >= 3) {
+          this.startPolling();
+        }
+      }
+    }, 5000);
+
     this.ws.onopen = () => {
+      clearTimeout(connectTimeout);
       this.reconnectDelay = 1000;
+      this.wsFailCount = 0;
+  
       this.ws?.send(JSON.stringify({ type: 'subscribe', channels: this.channels }));
     };
 
@@ -32,12 +55,44 @@ class WebSocketClient {
     };
 
     this.ws.onclose = () => {
-      this.scheduleReconnect();
+      clearTimeout(connectTimeout);
+      this.wsFailCount++;
+      if (this.wsFailCount >= 3) {
+        this.startPolling();
+      } else {
+        this.scheduleReconnect();
+      }
     };
 
     this.ws.onerror = () => {
+      clearTimeout(connectTimeout);
       this.ws?.close();
     };
+  }
+
+  private startPolling() {
+    if (this.pollingInterval) return;
+
+
+    const poll = async () => {
+      try {
+        const data = await api.get('metrics').json<any>();
+        const handlers = this.handlers.get('metrics') || [];
+        handlers.forEach((h) => h(data));
+      } catch { /* ignore polling errors */ }
+    };
+
+    // Poll immediately, then every 2 seconds
+    poll();
+    this.pollingInterval = setInterval(poll, 2000);
+  }
+
+  private stopPolling() {
+    if (this.pollingInterval) {
+      clearInterval(this.pollingInterval);
+      this.pollingInterval = null;
+    }
+
   }
 
   private scheduleReconnect() {
@@ -64,6 +119,7 @@ class WebSocketClient {
   }
 
   disconnect() {
+    this.stopPolling();
     if (this.reconnectTimer) {
       clearTimeout(this.reconnectTimer);
       this.reconnectTimer = null;

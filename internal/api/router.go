@@ -71,6 +71,8 @@ func NewRouter(db *store.DB, devMode bool, distFS fs.FS) http.Handler {
 		r.With(middleware.RequireAdmin).Post("/api/v1/crypto/benchmark", s.handleRunBenchmark)
 
 		r.Get("/api/v1/system/info", s.handleSystemInfo)
+		r.Get("/api/v1/metrics", s.handleMetricsREST)
+		r.Get("/api/v1/system/connections", s.handleConnections)
 
 		r.Get("/api/v1/logs/audit", s.handleGetAuditLogs)
 		r.Get("/api/v1/logs/audit/verify", s.handleVerifyAuditChain)
@@ -152,6 +154,12 @@ func (s *Server) metricsLoop() {
 		metrics := service.CollectMetrics(activeProfileID, sessions)
 		s.hub.Broadcast("metrics", metrics)
 	}
+}
+
+func (s *Server) handleMetricsREST(w http.ResponseWriter, r *http.Request) {
+	sessions := s.db.CountActiveSessions()
+	metrics := service.CollectMetrics(activeProfileID, sessions)
+	writeJSON(w, http.StatusOK, metrics)
 }
 
 func corsMiddleware(next http.Handler) http.Handler {
