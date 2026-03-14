@@ -1,0 +1,60 @@
+{
+  "nav": {
+    "dashboard": "Dashboard",
+    "crypto": "Cryptography",
+    "kemProfiles": "KEM Profiles",
+    "benchmark": "Benchmark",
+    "tunnels": "Tunnels",
+    "tunnelList": "List",
+    "tunnelCreate": "Create",
+    "certs": "Certificates",
+    "network": "Network",
+    "interfaces": "Interfaces",
+    "routes": "Routing",
+    "firewall": "Firewall",
+    "security": "Security",
+    "anomaly": "NPU Anomaly Detection",
+    "hwrot": "Hardware Root of Trust",
+    "monitoring": "Monitoring",
+    "logs": "Logs",
+    "export": "Export",
+    "system": "System",
+    "users": "Users",
+    "backup": "Backup / Restore",
+    "firmware": "Firmware Update",
+    "diagnostics": "Diagnostics"
+  },
+  "login": {
+    "title": "MIK-GOST",
+    "subtitle": "Cryptographic Gateway Control Panel",
+    "username": "Username",
+    "password": "Password",
+    "submit": "Sign In",
+    "error": "Invalid credentials"
+  },
+  "dashboard": {
+    "title": "System Overview",
+    "systemInfo": "System Info",
+    "kemStatus": "KEM Module Status",
+    "resources": "Resources",
+    "interfaces": "Interfaces",
+    "tunnels": "Tunnels",
+    "anomaly": "NPU Anomaly",
+    "hwrot": "HW Root of Trust",
+    "entropy": "Entropy",
+    "cpu": "CPU",
+    "ram": "RAM",
+    "temperature": "Temperature",
+    "uptime": "Uptime",
+    "activeSessions": "Active Sessions",
+    "activeKem": "Active KEM"
+  },
+  "crypto": {
+    "activate": "Activate",
+    "active": "Active",
+    "standby": "Standby",
+    "disabled": "Disabled",
+    "switchConfirm": "Switch active KEM to {name}?",
+    "runBenchmark": "Run Benchmark"
+  }
+}

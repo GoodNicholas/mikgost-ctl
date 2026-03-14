@@ -1,0 +1,60 @@
+{
+  "nav": {
+    "dashboard": "Обзор",
+    "crypto": "Криптография",
+    "kemProfiles": "KEM-модули",
+    "benchmark": "Бенчмарк",
+    "tunnels": "Туннели",
+    "tunnelList": "Список",
+    "tunnelCreate": "Создать",
+    "certs": "Сертификаты",
+    "network": "Сеть",
+    "interfaces": "Интерфейсы",
+    "routes": "Маршрутизация",
+    "firewall": "Межсетевой экран",
+    "security": "Безопасность",
+    "anomaly": "NPU Anomaly Detection",
+    "hwrot": "Hardware Root of Trust",
+    "monitoring": "Мониторинг",
+    "logs": "Журналы",
+    "export": "Экспорт",
+    "system": "Система",
+    "users": "Пользователи",
+    "backup": "Backup / Restore",
+    "firmware": "Обновление ПО",
+    "diagnostics": "Диагностика"
+  },
+  "login": {
+    "title": "МИК-ГОСТ",
+    "subtitle": "Панель управления криптошлюзом",
+    "username": "Имя пользователя",
+    "password": "Пароль",
+    "submit": "Войти",
+    "error": "Неверные учётные данные"
+  },
+  "dashboard": {
+    "title": "Обзор системы",
+    "systemInfo": "Информация о системе",
+    "kemStatus": "Статус KEM-модулей",
+    "resources": "Ресурсы",
+    "interfaces": "Интерфейсы",
+    "tunnels": "Туннели",
+    "anomaly": "NPU Anomaly",
+    "hwrot": "HW Root of Trust",
+    "entropy": "Энтропия",
+    "cpu": "CPU",
+    "ram": "RAM",
+    "temperature": "Температура",
+    "uptime": "Время работы",
+    "activeSessions": "Активные сессии",
+    "activeKem": "Активный KEM"
+  },
+  "crypto": {
+    "activate": "Активировать",
+    "active": "Активен",
+    "standby": "Ожидание",
+    "disabled": "Отключён",
+    "switchConfirm": "Переключить активный KEM на {name}?",
+    "runBenchmark": "Запустить бенчмарк"
+  }
+}

@@ -1,0 +1,145 @@
+package api
+
+import (
+	"io/fs"
+	"log/slog"
+	"net/http"
+	"strings"
+	"time"
+
+	"gitea.mikgost.local/Nicholas/mikgost-ctl/internal/middleware"
+	"gitea.mikgost.local/Nicholas/mikgost-ctl/internal/service"
+	"gitea.mikgost.local/Nicholas/mikgost-ctl/internal/store"
+
+	"github.com/go-chi/chi/v5"
+	chimw "github.com/go-chi/chi/v5/middleware"
+)
+
+type Server struct {
+	db      *store.DB
+	jwt     *middleware.JWTManager
+	hub     *Hub
+	devMode bool
+}
+
+func NewRouter(db *store.DB, devMode bool, distFS fs.FS) http.Handler {
+	jwtMgr := middleware.NewJWTManager()
+	hub := NewHub()
+
+	s := &Server{
+		db:      db,
+		jwt:     jwtMgr,
+		hub:     hub,
+		devMode: devMode,
+	}
+
+	s.seedAdminPassword()
+
+	go s.metricsLoop()
+
+	r := chi.NewRouter()
+
+	r.Use(chimw.RequestID)
+	r.Use(chimw.RealIP)
+	r.Use(chimw.Recoverer)
+	r.Use(chimw.Compress(5))
+
+	if devMode {
+		r.Use(corsMiddleware)
+	}
+
+	r.Use(middleware.SecurityHeaders)
+	r.Use(middleware.NewRateLimiter(30, 10*time.Second))
+
+	// Public routes
+	r.Get("/api/v1/health", s.handleHealthCheck)
+	r.Post("/api/v1/auth/login", s.handleLogin)
+
+	// Authenticated routes
+	r.Group(func(r chi.Router) {
+		r.Use(jwtMgr.Middleware)
+
+		r.Post("/api/v1/auth/refresh", s.handleRefresh)
+		r.Delete("/api/v1/auth/logout", s.handleLogout)
+		r.Get("/api/v1/auth/me", s.handleGetMe)
+		r.Post("/api/v1/auth/totp/setup", s.handleTOTPSetup)
+		r.Post("/api/v1/auth/totp/verify", s.handleTOTPVerify)
+
+		r.Get("/api/v1/crypto/profiles", s.handleGetProfiles)
+		r.Get("/api/v1/crypto/profiles/{id}", s.handleGetProfile)
+		r.With(middleware.RequireAdmin).Post("/api/v1/crypto/profiles/{id}/activate", s.handleActivateProfile)
+		r.With(middleware.RequireAdmin).Post("/api/v1/crypto/benchmark", s.handleRunBenchmark)
+
+		r.Get("/api/v1/system/info", s.handleSystemInfo)
+
+		r.Get("/api/v1/logs/audit", s.handleGetAuditLogs)
+		r.Get("/api/v1/logs/audit/verify", s.handleVerifyAuditChain)
+
+		r.With(middleware.RequireAdmin).Get("/api/v1/users", s.handleListUsers)
+
+		r.Get("/ws/metrics", s.handleWebSocket)
+	})
+
+	// Serve React SPA
+	if distFS != nil {
+		fileServer := http.FileServer(http.FS(distFS))
+		r.Get("/*", func(w http.ResponseWriter, r *http.Request) {
+			path := strings.TrimPrefix(r.URL.Path, "/")
+			if path == "" {
+				path = "index.html"
+			}
+			f, err := distFS.Open(path)
+			if err != nil {
+				r.URL.Path = "/index.html"
+				fileServer.ServeHTTP(w, r)
+				return
+			}
+			f.Close()
+			fileServer.ServeHTTP(w, r)
+		})
+	} else {
+		slog.Warn("no embedded frontend, API-only mode")
+	}
+
+	return r
+}
+
+func (s *Server) seedAdminPassword() {
+	user, err := s.db.GetUserByUsername("admin")
+	if err != nil {
+		return
+	}
+	if !store.VerifyPassword("admin", user.PasswordHash) {
+		if err := s.db.UpdateUserPassword(user.ID, "admin"); err != nil {
+			slog.Error("failed to update admin password", "error", err)
+		} else {
+			slog.Info("admin password initialized")
+		}
+	}
+}
+
+func (s *Server) metricsLoop() {
+	ticker := time.NewTicker(1 * time.Second)
+	defer ticker.Stop()
+
+	for range ticker.C {
+		if s.hub.ClientCount() == 0 {
+			continue
+		}
+		metrics := service.CollectMetrics(activeProfileID)
+		s.hub.Broadcast("metrics", metrics)
+	}
+}
+
+func corsMiddleware(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Access-Control-Allow-Origin", "*")
+		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
+		w.Header().Set("Access-Control-Allow-Headers", "Accept, Authorization, Content-Type")
+		if r.Method == "OPTIONS" {
+			w.WriteHeader(http.StatusOK)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}

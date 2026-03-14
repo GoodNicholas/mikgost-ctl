@@ -1,0 +1,36 @@
+# Go binaries
+/mikgost-ctl
+/mikgost-ctl-arm64
+*.exe
+*.test
+*.out
+/vendor/
+
+# Frontend
+web/node_modules/
+web/dist/
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Secrets (NEVER commit)
+*.key
+*.pem
+*.p12
+configs/mikgost-ctl.yaml
+*.db
+*.sqlite
+
+# Build artifacts
+/build/
+/tmp/
+cmd/mikgost-ctl/dist/
+screenshots/
