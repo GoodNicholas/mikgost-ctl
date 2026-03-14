@@ -22,6 +22,7 @@
     "users": "Пользователи",
     "backup": "Backup / Restore",
     "firmware": "Обновление ПО",
+    "licenses": "Лицензии",
     "diagnostics": "Диагностика"
   },
   "login": {

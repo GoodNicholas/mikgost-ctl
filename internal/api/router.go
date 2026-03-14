@@ -54,6 +54,7 @@ func NewRouter(db *store.DB, devMode bool, distFS fs.FS) http.Handler {
 	// Public routes
 	r.Get("/api/v1/health", s.handleHealthCheck)
 	r.Post("/api/v1/auth/login", s.handleLogin)
+	r.Get("/metrics", s.handlePrometheusMetrics)
 
 	// Authenticated routes
 	r.Group(func(r chi.Router) {
@@ -102,6 +103,22 @@ func NewRouter(db *store.DB, devMode bool, distFS fs.FS) http.Handler {
 		r.Get("/api/v1/network/firewall", s.handleListFirewallRules)
 		r.With(middleware.RequireAdmin).Post("/api/v1/network/firewall", s.handleAddFirewallRule)
 		r.With(middleware.RequireAdmin).Delete("/api/v1/network/firewall/{id}", s.handleDeleteFirewallRule)
+
+		// Security
+		r.Get("/api/v1/security/anomaly", s.handleAnomalyDetection)
+		r.Get("/api/v1/security/hwrot", s.handleHWRoTStatus)
+
+		// Monitoring export
+		r.Get("/api/v1/monitoring/export", s.handleGetExportConfig)
+		r.With(middleware.RequireAdmin).Post("/api/v1/monitoring/export", s.handleUpdateExportConfig)
+
+		// System management
+		r.Get("/api/v1/system/backups", s.handleListBackups)
+		r.With(middleware.RequireAdmin).Post("/api/v1/system/backups", s.handleCreateBackup)
+		r.With(middleware.RequireAdmin).Post("/api/v1/system/backups/delete", s.handleDeleteBackup)
+		r.Get("/api/v1/system/firmware", s.handleFirmwareInfo)
+		r.With(middleware.RequireAdmin).Post("/api/v1/system/firmware/upload", s.handleFirmwareUpload)
+		r.Get("/api/v1/system/licenses", s.handleListLicenses)
 	})
 
 	// Serve React SPA

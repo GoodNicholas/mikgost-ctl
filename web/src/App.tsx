@@ -25,17 +25,14 @@ import Interfaces from './pages/network/Interfaces';
 import RoutesPage from './pages/network/Routes';
 import Firewall from './pages/network/Firewall';
 import AuditLog from './pages/monitoring/AuditLog';
+import ExportSettings from './pages/monitoring/ExportSettings';
+import AnomalyDetection from './pages/security/AnomalyDetection';
+import HwRootOfTrust from './pages/security/HwRootOfTrust';
 import Users from './pages/system/Users';
+import Backup from './pages/system/Backup';
+import Firmware from './pages/system/Firmware';
+import Licenses from './pages/system/Licenses';
 import Diagnostics from './pages/system/Diagnostics';
-
-function Placeholder({ title }: { title: string }) {
-  return (
-    <div style={{ padding: 24, textAlign: 'center', color: '#888' }}>
-      <h2>{title}</h2>
-      <p>Раздел в разработке</p>
-    </div>
-  );
-}
 
 export default function App() {
   const { t } = useTranslation();
@@ -86,7 +83,10 @@ export default function App() {
           path: '/monitoring',
           name: t('nav.monitoring'),
           icon: <MonitorOutlined />,
-          routes: [{ path: '/monitoring/logs', name: t('nav.logs') }],
+          routes: [
+            { path: '/monitoring/logs', name: t('nav.logs') },
+            { path: '/monitoring/export', name: t('nav.export') },
+          ],
         },
         {
           path: '/system',
@@ -96,6 +96,7 @@ export default function App() {
             { path: '/system/users', name: t('nav.users') },
             { path: '/system/backup', name: t('nav.backup') },
             { path: '/system/firmware', name: t('nav.firmware') },
+            { path: '/system/licenses', name: t('nav.licenses') },
             { path: '/system/diagnostics', name: t('nav.diagnostics') },
           ],
         },
@@ -164,12 +165,14 @@ export default function App() {
         <Route path="/network/interfaces" element={<Interfaces />} />
         <Route path="/network/routes" element={<RoutesPage />} />
         <Route path="/network/firewall" element={<Firewall />} />
-        <Route path="/security/anomaly" element={<Placeholder title={t('nav.anomaly')} />} />
-        <Route path="/security/hwrot" element={<Placeholder title={t('nav.hwrot')} />} />
+        <Route path="/security/anomaly" element={<AnomalyDetection />} />
+        <Route path="/security/hwrot" element={<HwRootOfTrust />} />
         <Route path="/monitoring/logs" element={<AuditLog />} />
+        <Route path="/monitoring/export" element={<ExportSettings />} />
         <Route path="/system/users" element={<Users />} />
-        <Route path="/system/backup" element={<Placeholder title={t('nav.backup')} />} />
-        <Route path="/system/firmware" element={<Placeholder title={t('nav.firmware')} />} />
+        <Route path="/system/backup" element={<Backup />} />
+        <Route path="/system/firmware" element={<Firmware />} />
+        <Route path="/system/licenses" element={<Licenses />} />
         <Route path="/system/diagnostics" element={<Diagnostics />} />
         <Route path="/" element={<Navigate to="/dashboard" replace />} />
         <Route path="*" element={<Navigate to="/dashboard" replace />} />
