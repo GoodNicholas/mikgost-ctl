@@ -12,6 +12,7 @@ import { useTranslation } from 'react-i18next';
 import { useMetricsStore } from '../stores/metricsStore';
 import { wsClient } from '../api/ws';
 import MetricsChart from '../components/MetricsChart';
+import SvgGauge from '../components/SvgGauge';
 
 const { Text } = Typography;
 
@@ -75,25 +76,29 @@ export default function Dashboard() {
         {/* Widget 3: CPU */}
         <Col xs={24} sm={12} lg={6}>
           <Card size="small" title={<><DashboardOutlined /> {t('dashboard.cpu')}</>}>
-            <Progress
-              type="dashboard"
-              percent={m ? Math.round(m.cpu.total) : 0}
-              size={120}
-              strokeColor={m && m.cpu.total > 80 ? '#FF4D4F' : m && m.cpu.total > 50 ? '#FAAD14' : '#52C41A'}
-            />
+            <div style={{ display: 'flex', justifyContent: 'center', padding: '8px 0' }}>
+              <SvgGauge
+                percent={m ? m.cpu.total : 0}
+                size={150}
+                label="CPU"
+                sublabel={m ? `${m.cpu.total.toFixed(1)}% загрузка` : '—'}
+              />
+            </div>
           </Card>
         </Col>
 
         {/* Widget 4: RAM */}
         <Col xs={24} sm={12} lg={6}>
           <Card size="small" title={<><ThunderboltOutlined /> {t('dashboard.ram')}</>}>
-            <Progress
-              type="dashboard"
-              percent={m ? Math.round(m.ram.percent) : 0}
-              size={120}
-              format={() => m ? `${m.ram.used_mb}/${m.ram.total_mb} MB` : '—'}
-              strokeColor={m && m.ram.percent > 80 ? '#FF4D4F' : '#52C41A'}
-            />
+            <div style={{ display: 'flex', justifyContent: 'center', padding: '8px 0' }}>
+              <SvgGauge
+                percent={m ? m.ram.percent : 0}
+                size={150}
+                label="RAM"
+                sublabel={m ? `${m.ram.used_mb} / ${m.ram.total_mb} MB` : '—'}
+                thresholds={{ warn: 70, danger: 90 }}
+              />
+            </div>
           </Card>
         </Col>
 

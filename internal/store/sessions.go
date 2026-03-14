@@ -49,3 +49,9 @@ func (d *DB) CleanExpiredSessions() error {
 	_, err := d.Exec(`DELETE FROM sessions WHERE expires_at < CURRENT_TIMESTAMP`)
 	return err
 }
+
+func (d *DB) CountActiveSessions() int {
+	var count int
+	d.QueryRow(`SELECT COUNT(*) FROM sessions WHERE expires_at > CURRENT_TIMESTAMP`).Scan(&count)
+	return count
+}

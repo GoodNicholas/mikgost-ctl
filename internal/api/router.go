@@ -148,7 +148,8 @@ func (s *Server) metricsLoop() {
 		if s.hub.ClientCount() == 0 {
 			continue
 		}
-		metrics := service.CollectMetrics(activeProfileID)
+		sessions := s.db.CountActiveSessions()
+		metrics := service.CollectMetrics(activeProfileID, sessions)
 		s.hub.Broadcast("metrics", metrics)
 	}
 }

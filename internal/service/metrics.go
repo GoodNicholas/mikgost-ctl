@@ -44,22 +44,18 @@ type InterfaceMetrics struct {
 
 var metricsStartTime = time.Now()
 
-func CollectMetrics(activeKEM string) SystemMetrics {
-	m := SystemMetrics{
-		ActiveKEM: activeKEM,
-		Uptime:    int64(time.Since(metricsStartTime).Seconds()),
+func CollectMetrics(activeKEM string, activeSessions int) SystemMetrics {
+	return SystemMetrics{
+		ActiveKEM:      activeKEM,
+		Uptime:         int64(time.Since(metricsStartTime).Seconds()),
+		CPU:            getCPU(),
+		RAM:            getRAM(),
+		Temperature:    getTemperature(),
+		Entropy:        getEntropy(),
+		NPUUtil:        0,
+		Interfaces:     getInterfaces(),
+		ActiveSessions: activeSessions,
 	}
-
-	// Try real data first, fall back to simulated
-	m.CPU = getCPU()
-	m.RAM = getRAM()
-	m.Temperature = getTemperature()
-	m.Entropy = getEntropy()
-	m.NPUUtil = 0 // No NPU on Pi 5
-	m.Interfaces = getInterfaces()
-	m.ActiveSessions = rand.Intn(10) + 1
-
-	return m
 }
 
 func getCPU() CPUMetrics {

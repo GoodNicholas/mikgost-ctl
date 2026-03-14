@@ -5,6 +5,14 @@ import api from '../../api/client';
 
 const { Text } = Typography;
 
+interface TunnelPeer {
+  ip: string;
+  hostname: string;
+  connected_at: string;
+  rx_bytes: number;
+  tx_bytes: number;
+}
+
 interface Tunnel {
   id: string;
   name: string;
@@ -17,6 +25,7 @@ interface Tunnel {
   tx_bytes: number;
   uptime_sec: number;
   created_at: string;
+  peers: TunnelPeer[];
 }
 
 function formatBytes(bytes: number): string {
@@ -106,6 +115,16 @@ export default function TunnelList() {
       render: (k: string) => <Tag color="blue">{k.toUpperCase()}</Tag>,
     },
     {
+      title: 'Пиры',
+      key: 'peers',
+      width: 70,
+      render: (_: any, r: Tunnel) => (
+        <Tag color={r.peers?.length > 0 ? 'green' : 'default'}>
+          {r.peers?.length ?? 0}
+        </Tag>
+      ),
+    },
+    {
       title: 'Трафик',
       key: 'traffic',
       render: (_: any, r: Tunnel) => (
@@ -156,6 +175,38 @@ export default function TunnelList() {
           loading={loading}
           size="small"
           pagination={false}
+          expandable={{
+            expandedRowRender: (record) => (
+              record.peers?.length > 0 ? (
+                <Table
+                  dataSource={record.peers}
+                  rowKey="ip"
+                  size="small"
+                  pagination={false}
+                  columns={[
+                    { title: 'IP', dataIndex: 'ip', key: 'ip', render: (ip: string) => <Text code>{ip}</Text> },
+                    { title: 'Hostname', dataIndex: 'hostname', key: 'hostname' },
+                    {
+                      title: 'Подключён',
+                      dataIndex: 'connected_at',
+                      key: 'connected_at',
+                      render: (d: string) => new Date(d).toLocaleString('ru-RU'),
+                    },
+                    {
+                      title: 'Трафик',
+                      key: 'traffic',
+                      render: (_: any, p: TunnelPeer) => (
+                        <Text type="secondary" style={{ fontSize: 12 }}>
+                          ↑{formatBytes(p.tx_bytes)} ↓{formatBytes(p.rx_bytes)}
+                        </Text>
+                      ),
+                    },
+                  ]}
+                />
+              ) : <Text type="secondary">Нет подключённых устройств</Text>
+            ),
+            rowExpandable: () => true,
+          }}
         />
       </Card>
 
