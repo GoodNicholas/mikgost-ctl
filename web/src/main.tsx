@@ -3,17 +3,22 @@ import ReactDOM from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';
 import { ConfigProvider, theme, App as AntApp } from 'antd';
 import ruRU from 'antd/locale/ru_RU';
-import { darkTheme } from './theme/tokens';
+import enUS from 'antd/locale/en_US';
+import { darkTheme, lightTheme } from './theme/tokens';
+import { useConfigStore } from './stores/configStore';
 import App from './App';
 import './i18n';
 
-ReactDOM.createRoot(document.getElementById('root')!).render(
-  <React.StrictMode>
+function Root() {
+  const { themeMode, language } = useConfigStore();
+  const isDark = themeMode === 'dark';
+
+  return (
     <ConfigProvider
-      locale={ruRU}
+      locale={language === 'ru' ? ruRU : enUS}
       theme={{
-        algorithm: theme.darkAlgorithm,
-        token: darkTheme,
+        algorithm: isDark ? theme.darkAlgorithm : theme.defaultAlgorithm,
+        token: isDark ? darkTheme : lightTheme,
       }}
     >
       <AntApp>
@@ -22,5 +27,11 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
         </BrowserRouter>
       </AntApp>
     </ConfigProvider>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById('root')!).render(
+  <React.StrictMode>
+    <Root />
   </React.StrictMode>
 );

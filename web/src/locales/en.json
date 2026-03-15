@@ -22,6 +22,7 @@
     "users": "Users",
     "backup": "Backup / Restore",
     "firmware": "Firmware Update",
+    "licenses": "Licenses",
     "diagnostics": "Diagnostics"
   },
   "login": {

@@ -11,10 +11,13 @@ import {
   MonitorOutlined,
   SettingOutlined,
   LogoutOutlined,
+  SunOutlined,
+  MoonOutlined,
 } from '@ant-design/icons';
-import { Dropdown } from 'antd';
+import { Button, Dropdown, Tooltip } from 'antd';
 import { useTranslation } from 'react-i18next';
 import { useAuthStore } from './stores/authStore';
+import { useConfigStore } from './stores/configStore';
 import Login from './pages/Login';
 import Dashboard from './pages/Dashboard';
 import KemProfiles from './pages/crypto/KemProfiles';
@@ -39,6 +42,8 @@ export default function App() {
   const navigate = useNavigate();
   const location = useLocation();
   const { isAuthenticated, user, logout } = useAuthStore();
+  const { themeMode, toggleTheme } = useConfigStore();
+  const isDark = themeMode === 'dark';
 
   const menuRoutes = useMemo(
     () => ({
@@ -119,7 +124,7 @@ export default function App() {
       title="МИК-ГОСТ"
       logo={false}
       layout="side"
-      navTheme="realDark"
+      navTheme={isDark ? 'realDark' : 'light'}
       fixSiderbar
       fixedHeader
       route={menuRoutes}
@@ -151,8 +156,16 @@ export default function App() {
         ),
       }}
       headerContentRender={() => (
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
           <span style={{ color: '#52C41A', fontSize: 12 }}>● Online</span>
+          <Tooltip title={isDark ? 'Светлая тема' : 'Тёмная тема'}>
+            <Button
+              type="text"
+              size="small"
+              icon={isDark ? <SunOutlined /> : <MoonOutlined />}
+              onClick={toggleTheme}
+            />
+          </Tooltip>
         </div>
       )}
     >
