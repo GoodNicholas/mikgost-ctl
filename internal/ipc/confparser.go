@@ -14,10 +14,11 @@ const DefaultConfigPath = "/etc/mik-gost/mik.conf"
 
 // Listener represents a [listener "name"] section from mik.conf.
 type Listener struct {
-	Name      string `json:"name"`
-	Address   string `json:"address"`
-	Port      int    `json:"port"`
-	Transport string `json:"transport"` // "tls" or "plain"
+	Name         string `json:"name"`
+	Address      string `json:"address"`
+	Port         int    `json:"port"`
+	Transport    string `json:"transport"` // "tls" or "plain"
+	VerifyClient bool   `json:"verify_client,omitempty"`
 }
 
 // Peer represents a [peer "name"] section from mik.conf.
@@ -122,6 +123,8 @@ func ParseConfig(path string) (*DaemonConfig, error) {
 				l.Port, _ = strconv.Atoi(val)
 			case "transport":
 				l.Transport = val
+			case "verify_client":
+				l.VerifyClient = val == "true" || val == "1"
 			}
 		case "peer":
 			if len(cfg.Peers) == 0 {
@@ -159,16 +162,28 @@ func (cfg *DaemonConfig) FindPeer(listenerName string) *Peer {
 // Mode determines the operating mode for a listener+peer combination.
 func Mode(listener *Listener, peer *Peer) string {
 	if peer == nil {
-		return "echo" // no peer → echo mode (debug)
+		return "echo"
 	}
 	if listener.Transport == "tls" && peer.Transport == "plain" {
+		if listener.VerifyClient {
+			return "remote-access"
+		}
+		if isWebPortal(listener.Name, peer.Name) {
+			return "web-portal"
+		}
 		return "tls-reverse-proxy"
 	}
 	if listener.Transport == "plain" && peer.Transport == "tls" {
-		return "site-to-site" // IoT gateway / upstream TLS
+		return "site-to-site"
 	}
 	if listener.Transport == "tls" && peer.Transport == "tls" {
-		return "site-to-site" // bridge / re-encryption
+		return "site-to-site"
 	}
-	return "site-to-site" // plain→plain = relay
+	return "site-to-site"
+}
+
+// isWebPortal detects web-portal mode from naming convention.
+func isWebPortal(listenerName, peerName string) bool {
+	combined := strings.ToLower(listenerName + " " + peerName)
+	return strings.Contains(combined, "portal") || strings.Contains(combined, "webapp")
 }

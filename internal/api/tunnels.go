@@ -98,17 +98,26 @@ func (s *Server) buildTunnelsFromConfig() []Tunnel {
 		if peer != nil {
 			tun.RemoteAddr = fmt.Sprintf("%s:%d", peer.Address, peer.Port)
 
-			if mode == "tls-reverse-proxy" {
+			switch mode {
+			case "tls-reverse-proxy":
 				tun.BackendAddr = tun.RemoteAddr
 				tun.Name = fmt.Sprintf("%s → %s", l.Name, peer.Name)
-			} else {
+			case "remote-access":
+				tun.MutualTLS = true
+				tun.BackendAddr = tun.RemoteAddr
+				tun.Name = fmt.Sprintf("%s → %s (mTLS)", l.Name, peer.Name)
+			case "web-portal":
+				tun.ProxyTarget = tun.RemoteAddr
+				tun.Name = fmt.Sprintf("%s → %s", l.Name, peer.Name)
+			case "site-to-site":
+				tun.MutualTLS = peer.Transport == "tls"
 				tun.Name = fmt.Sprintf("%s ↔ %s", l.Name, peer.Name)
-			}
-
-			tun.MutualTLS = peer.Transport == "tls"
-			if peer.Persistent {
-				tun.AutoReconn = true
-				tun.DPDInterval = 30
+				if peer.Persistent {
+					tun.AutoReconn = true
+					tun.DPDInterval = 30
+				}
+			default:
+				tun.Name = fmt.Sprintf("%s ↔ %s", l.Name, peer.Name)
 			}
 		}
 
