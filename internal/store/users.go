@@ -123,6 +123,11 @@ func (d *DB) UpdateUserPassword(id, password string) error {
 	return err
 }
 
+func (d *DB) UpdateUserRole(id, role string) error {
+	_, err := d.Exec(`UPDATE users SET role = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?`, role, id)
+	return err
+}
+
 func (d *DB) UpdateUserTOTP(id, secret string, enabled bool) error {
 	_, err := d.Exec(`UPDATE users SET totp_secret = ?, totp_enabled = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?`,
 		secret, enabled, id)

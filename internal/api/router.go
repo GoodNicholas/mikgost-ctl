@@ -50,11 +50,14 @@ func NewRouter(db *store.DB, devMode bool, distFS fs.FS) http.Handler {
 
 	r.Use(middleware.SecurityHeaders)
 	r.Use(middleware.NewRateLimiter(30, 10*time.Second))
+	r.Use(middleware.NewAntiReplay(5 * time.Minute).Middleware)
 
 	// Public routes
 	r.Get("/api/v1/health", s.handleHealthCheck)
 	r.Post("/api/v1/auth/login", s.handleLogin)
 	r.Get("/metrics", s.handlePrometheusMetrics)
+	r.Get("/api/v1/openapi.json", s.handleOpenAPISpec)
+	r.Get("/api/docs", s.handleSwaggerUI)
 
 	// Authenticated routes
 	r.Group(func(r chi.Router) {
@@ -79,6 +82,9 @@ func NewRouter(db *store.DB, devMode bool, distFS fs.FS) http.Handler {
 		r.Get("/api/v1/logs/audit/verify", s.handleVerifyAuditChain)
 
 		r.With(middleware.RequireAdmin).Get("/api/v1/users", s.handleListUsers)
+		r.With(middleware.RequireAdmin).Post("/api/v1/users", s.handleCreateUser)
+		r.With(middleware.RequireAdmin).Put("/api/v1/users/{id}", s.handleUpdateUser)
+		r.With(middleware.RequireAdmin).Delete("/api/v1/users/{id}", s.handleDeleteUser)
 
 		r.Get("/ws/metrics", s.handleWebSocket)
 
@@ -119,6 +125,11 @@ func NewRouter(db *store.DB, devMode bool, distFS fs.FS) http.Handler {
 		r.Get("/api/v1/system/firmware", s.handleFirmwareInfo)
 		r.With(middleware.RequireAdmin).Post("/api/v1/system/firmware/upload", s.handleFirmwareUpload)
 		r.Get("/api/v1/system/licenses", s.handleListLicenses)
+
+		// Diagnostics
+		r.Post("/api/v1/system/diagnostics/ping", s.handlePing)
+		r.Post("/api/v1/system/diagnostics/traceroute", s.handleTraceroute)
+		r.Post("/api/v1/system/diagnostics/dns", s.handleDNSLookup)
 	})
 
 	// Serve React SPA

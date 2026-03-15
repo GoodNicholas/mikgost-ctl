@@ -6,6 +6,7 @@ import ruRU from 'antd/locale/ru_RU';
 import enUS from 'antd/locale/en_US';
 import { darkTheme, lightTheme } from './theme/tokens';
 import { useConfigStore } from './stores/configStore';
+import ErrorBoundary from './components/ErrorBoundary';
 import App from './App';
 import './i18n';
 
@@ -22,9 +23,11 @@ function Root() {
       }}
     >
       <AntApp>
-        <BrowserRouter>
-          <App />
-        </BrowserRouter>
+        <ErrorBoundary>
+          <BrowserRouter>
+            <App />
+          </BrowserRouter>
+        </ErrorBoundary>
       </AntApp>
     </ConfigProvider>
   );

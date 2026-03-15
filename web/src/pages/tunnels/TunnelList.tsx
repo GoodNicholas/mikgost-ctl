@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Card, Table, Tag, Button, Space, Modal, Form, Input, Select, message, Badge, Popconfirm, Typography } from 'antd';
+import { Card, Table, Tag, Button, Space, Modal, Form, Input, Select, Steps, InputNumber, message, Badge, Popconfirm, Typography } from 'antd';
 import { PlusOutlined, DeleteOutlined, PlayCircleOutlined, PauseCircleOutlined, ApiOutlined } from '@ant-design/icons';
 import api from '../../api/client';
 
@@ -49,6 +49,7 @@ export default function TunnelList() {
   const [tunnels, setTunnels] = useState<Tunnel[]>([]);
   const [loading, setLoading] = useState(true);
   const [createOpen, setCreateOpen] = useState(false);
+  const [wizardStep, setWizardStep] = useState(0);
   const [form] = Form.useForm();
 
   const fetchTunnels = async () => {
@@ -213,35 +214,68 @@ export default function TunnelList() {
       <Modal
         title="Создать туннель"
         open={createOpen}
-        onCancel={() => setCreateOpen(false)}
-        onOk={() => form.submit()}
-        okText="Создать"
-        cancelText="Отмена"
+        width={640}
+        onCancel={() => { setCreateOpen(false); setWizardStep(0); }}
+        footer={
+          <Space>
+            <Button onClick={() => { setCreateOpen(false); setWizardStep(0); }}>Отмена</Button>
+            {wizardStep > 0 && <Button onClick={() => setWizardStep(wizardStep - 1)}>Назад</Button>}
+            {wizardStep < 3 ? (
+              <Button type="primary" onClick={() => setWizardStep(wizardStep + 1)}>Далее</Button>
+            ) : (
+              <Button type="primary" onClick={() => form.submit()}>Создать</Button>
+            )}
+          </Space>
+        }
       >
+        <Steps current={wizardStep} size="small" style={{ marginBottom: 16 }}
+          items={[
+            { title: 'Основное' },
+            { title: 'Адресация' },
+            { title: 'Криптография' },
+            { title: 'Подтверждение' },
+          ]}
+        />
         <Form form={form} layout="vertical" onFinish={handleCreate}>
-          <Form.Item name="name" label="Имя" rules={[{ required: true }]}>
-            <Input placeholder="VPN-Office" />
-          </Form.Item>
-          <Form.Item name="local_addr" label="Локальный адрес" rules={[{ required: true }]}>
-            <Input placeholder="0.0.0.0:4436" />
-          </Form.Item>
-          <Form.Item name="remote_addr" label="Удалённый адрес" rules={[{ required: true }]}>
-            <Input placeholder="10.0.4.1:4436" />
-          </Form.Item>
-          <Form.Item name="kem_profile" label="KEM профиль" initialValue="ml-kem-768">
-            <Select options={[
-              { value: 'ml-kem-768', label: 'ML-KEM-768' },
-              { value: 'ml-kem-1024', label: 'ML-KEM-1024' },
-              { value: 'saber', label: 'Saber' },
-              { value: 'hqc-256', label: 'HQC-256' },
-            ]} />
-          </Form.Item>
-          <Form.Item name="cipher_suite" label="Cipher Suite" initialValue="TLS_AES_256_GCM_SHA384">
-            <Select options={[
-              { value: 'TLS_AES_256_GCM_SHA384', label: 'TLS_AES_256_GCM_SHA384' },
-              { value: 'TLS_AES_128_GCM_SHA256', label: 'TLS_AES_128_GCM_SHA256' },
-            ]} />
-          </Form.Item>
+          <div style={{ display: wizardStep === 0 ? 'block' : 'none' }}>
+            <Form.Item name="name" label="Имя туннеля" rules={[{ required: true }]}>
+              <Input placeholder="VPN-Moscow" />
+            </Form.Item>
+          </div>
+          <div style={{ display: wizardStep === 1 ? 'block' : 'none' }}>
+            <Form.Item name="local_addr" label="Локальный адрес:порт" rules={[{ required: true }]}>
+              <Input placeholder="0.0.0.0:4436" />
+            </Form.Item>
+            <Form.Item name="remote_addr" label="Удалённый адрес:порт" rules={[{ required: true }]}>
+              <Input placeholder="10.0.4.1:4436" />
+            </Form.Item>
+          </div>
+          <div style={{ display: wizardStep === 2 ? 'block' : 'none' }}>
+            <Form.Item name="kem_profile" label="KEM профиль" initialValue="ml-kem-768">
+              <Select options={[
+                { value: 'ml-kem-768', label: 'ML-KEM-768 (NIST FIPS 203)' },
+                { value: 'ml-kem-1024', label: 'ML-KEM-1024 (NIST FIPS 203)' },
+                { value: 'saber', label: 'Saber (Lattice)' },
+                { value: 'hqc-256', label: 'HQC-256 (Code-based)' },
+                { value: 'ecdhe-p256', label: 'ECDHE-P256 (Classical)' },
+                { value: 'gost-vko', label: 'ГОСТ Р 34.10-2012 VKO' },
+              ]} />
+            </Form.Item>
+            <Form.Item name="cipher_suite" label="Cipher Suite" initialValue="TLS_AES_256_GCM_SHA384">
+              <Select options={[
+                { value: 'TLS_AES_256_GCM_SHA384', label: 'TLS_AES_256_GCM_SHA384' },
+                { value: 'TLS_AES_128_GCM_SHA256', label: 'TLS_AES_128_GCM_SHA256' },
+                { value: 'TLS_KUZNECHIK_CTR_OMAC', label: 'TLS_KUZNECHIK_CTR_OMAC (ГОСТ)' },
+              ]} />
+            </Form.Item>
+            <Form.Item name="mtu" label="MTU" initialValue={1400}>
+              <InputNumber min={576} max={9000} style={{ width: '100%' }} />
+            </Form.Item>
+          </div>
+          <div style={{ display: wizardStep === 3 ? 'block' : 'none' }}>
+            <p>Проверьте параметры и нажмите «Создать» для создания туннеля.</p>
+            <p>Туннель будет создан через IPC-подключение к криптоядру.</p>
+          </div>
         </Form>
       </Modal>
     </div>

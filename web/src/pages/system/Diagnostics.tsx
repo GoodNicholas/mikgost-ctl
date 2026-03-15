@@ -1,9 +1,16 @@
-import { useState } from 'react';
-import { Card, Descriptions, Button, Tag, Spin, message, Typography, Table, Row, Col } from 'antd';
-import { ToolOutlined, ReloadOutlined, ApiOutlined } from '@ant-design/icons';
+import { useState, useEffect } from 'react';
+import { Card, Table, Tag, Button, Descriptions, Row, Col, message, Input, Select, Space, Skeleton } from 'antd';
+import {
+  DesktopOutlined,
+  CheckCircleOutlined,
+  CloseCircleOutlined,
+  SendOutlined,
+  GlobalOutlined,
+  NodeIndexOutlined,
+} from '@ant-design/icons';
 import api from '../../api/client';
 
-const { Text } = Typography;
+const { TextArea } = Input;
 
 interface SystemInfo {
   hostname: string;
@@ -18,136 +25,193 @@ interface SystemInfo {
 
 interface ListeningPort {
   protocol: string;
-  address: string;
+  local_addr: string;
   port: number;
 }
 
-interface ActiveConnection {
+interface Connection {
   protocol: string;
   local_addr: string;
-  local_port: number;
   remote_addr: string;
-  remote_port: number;
   state: string;
 }
 
 export default function Diagnostics() {
-  const [info, setInfo] = useState<SystemInfo | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [sysInfo, setSysInfo] = useState<SystemInfo | null>(null);
+  const [ports, setPorts] = useState<ListeningPort[]>([]);
+  const [conns, setConns] = useState<Connection[]>([]);
   const [chainValid, setChainValid] = useState<boolean | null>(null);
-  const [listening, setListening] = useState<ListeningPort[]>([]);
-  const [connections, setConnections] = useState<ActiveConnection[]>([]);
+  const [chainCount, setChainCount] = useState(0);
+  const [loading, setLoading] = useState(true);
 
-  const fetchAll = async () => {
+  // Diagnostics tools
+  const [toolType, setToolType] = useState<'ping' | 'traceroute' | 'dns'>('ping');
+  const [toolHost, setToolHost] = useState('');
+  const [toolOutput, setToolOutput] = useState('');
+  const [toolRunning, setToolRunning] = useState(false);
+
+  useEffect(() => {
     setLoading(true);
-    try {
-      const [infoData, connData] = await Promise.all([
-        api.get('system/info').json<SystemInfo>(),
-        api.get('system/connections').json<{
-          listening: ListeningPort[];
-          connections: ActiveConnection[];
-        }>(),
-      ]);
-      setInfo(infoData);
-      setListening(connData.listening || []);
-      setConnections(connData.connections || []);
-    } catch {
-      message.error('Ошибка загрузки');
-    } finally {
-      setLoading(false);
-    }
-  };
+    Promise.all([
+      api.get('system/info').json<SystemInfo>().then(setSysInfo),
+      api.get('system/connections').json<{
+        listening: ListeningPort[];
+        connections: Connection[];
+      }>().then((d) => { setPorts(d.listening); setConns(d.connections); }),
+    ]).finally(() => setLoading(false));
+  }, []);
 
   const verifyChain = async () => {
     try {
-      const data = await api.get('logs/audit/verify').json<{ valid: boolean; count: number }>();
-      setChainValid(data.valid);
+      const d = await api.get('logs/audit/verify').json<{ valid: boolean; count: number }>();
+      setChainValid(d.valid);
+      setChainCount(d.count);
     } catch {
-      message.error('Ошибка');
+      message.error('Ошибка проверки');
     }
   };
 
-  const listenColumns = [
-    { title: 'Протокол', dataIndex: 'protocol', key: 'proto', width: 80, render: (v: string) => <Tag>{v}</Tag> },
-    { title: 'Адрес', dataIndex: 'address', key: 'addr', render: (v: string) => <Text code>{v}</Text> },
-    { title: 'Порт', dataIndex: 'port', key: 'port', width: 80, sorter: (a: ListeningPort, b: ListeningPort) => a.port - b.port, render: (v: number) => <Text strong>{v}</Text> },
+  const runTool = async () => {
+    if (!toolHost) { message.warning('Введите хост'); return; }
+    setToolRunning(true);
+    setToolOutput('');
+    try {
+      const endpoint = `system/diagnostics/${toolType}`;
+      const body: Record<string, unknown> = { host: toolHost };
+      if (toolType === 'ping') body.count = 4;
+      const res = await api.post(endpoint, { json: body }).json<Record<string, unknown>>();
+
+      if (toolType === 'dns') {
+        const lines: string[] = [];
+        if (res.a) lines.push(`A: ${(res.a as string[]).join(', ')}`);
+        if (res.mx && (res.mx as string[]).length) lines.push(`MX: ${(res.mx as string[]).join(', ')}`);
+        if (res.ns && (res.ns as string[]).length) lines.push(`NS: ${(res.ns as string[]).join(', ')}`);
+        if (res.txt && (res.txt as string[]).length) lines.push(`TXT: ${(res.txt as string[]).join(', ')}`);
+        if (res.error) lines.push(`Error: ${res.error}`);
+        setToolOutput(lines.join('\n') || 'Нет записей');
+      } else {
+        setToolOutput(res.output as string || 'Нет данных');
+      }
+    } catch {
+      message.error('Ошибка выполнения');
+    } finally {
+      setToolRunning(false);
+    }
+  };
+
+  const portColumns = [
+    { title: 'Протокол', dataIndex: 'protocol', key: 'protocol', width: 80 },
+    { title: 'Адрес', dataIndex: 'local_addr', key: 'addr' },
+    { title: 'Порт', dataIndex: 'port', key: 'port', width: 80 },
   ];
 
   const connColumns = [
-    { title: 'Протокол', dataIndex: 'protocol', key: 'proto', width: 70, render: (v: string) => <Tag>{v}</Tag> },
+    { title: 'Протокол', dataIndex: 'protocol', key: 'protocol', width: 80 },
+    { title: 'Локальный', dataIndex: 'local_addr', key: 'local' },
+    { title: 'Удалённый', dataIndex: 'remote_addr', key: 'remote' },
     {
-      title: 'Локальный',
-      key: 'local',
-      render: (_: any, r: ActiveConnection) => <Text code>{r.local_addr}:{r.local_port}</Text>,
-    },
-    {
-      title: 'Удалённый',
-      key: 'remote',
-      render: (_: any, r: ActiveConnection) => <Text code>{r.remote_addr}:{r.remote_port}</Text>,
-    },
-    {
-      title: 'Состояние',
-      dataIndex: 'state',
-      key: 'state',
-      width: 120,
-      render: (s: string) => <Tag color={s === 'ESTABLISHED' ? 'green' : 'default'}>{s}</Tag>,
+      title: 'Состояние', dataIndex: 'state', key: 'state', width: 120,
+      render: (v: string) => <Tag color={v === 'ESTABLISHED' ? 'green' : 'default'}>{v}</Tag>,
     },
   ];
 
+  if (loading) return <Skeleton active paragraph={{ rows: 10 }} />;
+
   return (
     <div>
-      <Card
-        title={<><ToolOutlined /> Диагностика системы</>}
-        extra={<Button icon={<ReloadOutlined />} onClick={() => { fetchAll(); verifyChain(); }}>Обновить</Button>}
-      >
-        {loading ? <Spin /> : info ? (
-          <Descriptions bordered column={2} size="small">
-            <Descriptions.Item label="Hostname">{info.hostname}</Descriptions.Item>
-            <Descriptions.Item label="Модель">{info.model}</Descriptions.Item>
-            <Descriptions.Item label="Версия ПО">{info.version}</Descriptions.Item>
-            <Descriptions.Item label="Архитектура">{info.arch}/{info.os}</Descriptions.Item>
-            <Descriptions.Item label="CPU">{info.num_cpu} ядер</Descriptions.Item>
-            <Descriptions.Item label="Go">{info.go_version}</Descriptions.Item>
-            <Descriptions.Item label="Uptime">{Math.floor(info.uptime_sec / 3600)}ч {Math.floor((info.uptime_sec % 3600) / 60)}м</Descriptions.Item>
-            <Descriptions.Item label="Audit Chain">
-              {chainValid === null ? <Tag>Не проверено</Tag> : chainValid ? <Tag color="success">Целостна</Tag> : <Tag color="error">Нарушена</Tag>}
-            </Descriptions.Item>
-          </Descriptions>
-        ) : (
-          <Text type="secondary">Нажмите «Обновить» для загрузки информации</Text>
-        )}
-      </Card>
+      <Row gutter={[16, 16]}>
+        <Col xs={24} lg={12}>
+          <Card title={<><DesktopOutlined /> Информация о системе</>} size="small">
+            {sysInfo && (
+              <Descriptions column={1} size="small" bordered>
+                <Descriptions.Item label="Hostname">{sysInfo.hostname}</Descriptions.Item>
+                <Descriptions.Item label="Модель">{sysInfo.model}</Descriptions.Item>
+                <Descriptions.Item label="Версия"><Tag color="blue">{sysInfo.version}</Tag></Descriptions.Item>
+                <Descriptions.Item label="Uptime">{Math.floor(sysInfo.uptime_sec / 3600)}ч {Math.floor((sysInfo.uptime_sec % 3600) / 60)}м</Descriptions.Item>
+                <Descriptions.Item label="Go">{sysInfo.go_version}</Descriptions.Item>
+                <Descriptions.Item label="Arch">{sysInfo.arch} / {sysInfo.os}</Descriptions.Item>
+                <Descriptions.Item label="CPU">{sysInfo.num_cpu} ядер</Descriptions.Item>
+              </Descriptions>
+            )}
+            <div style={{ marginTop: 12 }}>
+              <Button onClick={verifyChain}>Проверить hash-chain</Button>
+              {chainValid !== null && (
+                <span style={{ marginLeft: 8 }}>
+                  {chainValid ? (
+                    <><CheckCircleOutlined style={{ color: '#52C41A' }} /> OK ({chainCount} записей)</>
+                  ) : (
+                    <><CloseCircleOutlined style={{ color: '#FF4D4F' }} /> НАРУШЕНА</>
+                  )}
+                </span>
+              )}
+            </div>
+          </Card>
+        </Col>
 
-      <Row gutter={16} style={{ marginTop: 16 }}>
         <Col xs={24} lg={12}>
           <Card
-            title={<><ApiOutlined /> Открытые порты ({listening.length})</>}
+            title={<><GlobalOutlined /> Сетевая диагностика</>}
             size="small"
           >
+            <Space.Compact style={{ width: '100%', marginBottom: 8 }}>
+              <Select
+                value={toolType}
+                onChange={setToolType}
+                style={{ width: 140 }}
+                options={[
+                  { value: 'ping', label: 'Ping' },
+                  { value: 'traceroute', label: 'Traceroute' },
+                  { value: 'dns', label: 'DNS Lookup' },
+                ]}
+              />
+              <Input
+                placeholder="Хост или IP"
+                value={toolHost}
+                onChange={(e) => setToolHost(e.target.value)}
+                onPressEnter={runTool}
+              />
+              <Button
+                type="primary"
+                icon={toolType === 'ping' ? <SendOutlined /> : toolType === 'traceroute' ? <NodeIndexOutlined /> : <GlobalOutlined />}
+                loading={toolRunning}
+                onClick={runTool}
+              >
+                Выполнить
+              </Button>
+            </Space.Compact>
+            <TextArea
+              value={toolOutput}
+              readOnly
+              rows={8}
+              style={{ fontFamily: 'monospace', fontSize: 11 }}
+              placeholder="Результат будет отображён здесь..."
+            />
+          </Card>
+        </Col>
+      </Row>
+
+      <Row gutter={[16, 16]} style={{ marginTop: 16 }}>
+        <Col xs={24} lg={12}>
+          <Card title="Слушающие порты" size="small">
             <Table
-              dataSource={listening}
-              columns={listenColumns}
-              rowKey={(r, i) => `${r.protocol}-${r.port}-${i}`}
-              size="small"
+              dataSource={ports}
+              columns={portColumns}
+              rowKey={(r) => `${r.protocol}-${r.local_addr}-${r.port}`}
               pagination={false}
-              scroll={{ y: 300 }}
-              locale={{ emptyText: 'Нажмите «Обновить»' }}
+              size="small"
+              locale={{ emptyText: 'Нет данных' }}
             />
           </Card>
         </Col>
         <Col xs={24} lg={12}>
-          <Card
-            title={<><ApiOutlined /> Активные соединения ({connections.length})</>}
-            size="small"
-          >
+          <Card title="Активные соединения" size="small">
             <Table
-              dataSource={connections}
+              dataSource={conns}
               columns={connColumns}
-              rowKey={(r, i) => `${r.protocol}-${r.local_port}-${r.remote_port}-${i}`}
+              rowKey={(_, i) => `conn-${i}`}
+              pagination={{ pageSize: 10, size: 'small' }}
               size="small"
-              pagination={false}
-              scroll={{ y: 300 }}
-              locale={{ emptyText: 'Нажмите «Обновить»' }}
+              locale={{ emptyText: 'Нет данных' }}
             />
           </Card>
         </Col>
