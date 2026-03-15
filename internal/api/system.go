@@ -24,10 +24,21 @@ func (s *Server) handleSystemInfo(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleHealthCheck(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, map[string]string{
-		"status": "ok",
-		"time":   time.Now().UTC().Format(time.RFC3339),
-	})
+	ipcConnected := s.ipc.Connected()
+	resp := map[string]interface{}{
+		"status":        "ok",
+		"time":          time.Now().UTC().Format(time.RFC3339),
+		"ipc_connected": ipcConnected,
+	}
+	if ipcConnected {
+		if status, err := s.ipc.Status(); err == nil {
+			resp["daemon_kem"] = status.KEM
+			resp["daemon_cipher"] = status.Cipher
+			resp["daemon_hash"] = status.Hash
+			resp["active_connections"] = status.ActiveConnections
+		}
+	}
+	writeJSON(w, http.StatusOK, resp)
 }
 
 func (s *Server) handleGetAuditLogs(w http.ResponseWriter, r *http.Request) {

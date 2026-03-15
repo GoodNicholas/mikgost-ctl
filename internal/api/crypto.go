@@ -87,6 +87,16 @@ func (s *Server) handleActivateProfile(w http.ResponseWriter, r *http.Request) {
 	}
 
 	oldProfile := activeProfileID
+
+	// Try to switch via IPC to daemon
+	ipcApplied := false
+	kemName := kemIDToName(id)
+	if kemName != "" {
+		if err := s.ipc.SetKEM(kemName); err == nil {
+			ipcApplied = true
+		}
+	}
+
 	activeProfileID = id
 
 	userID := middleware.GetUserID(r)
@@ -99,14 +109,40 @@ func (s *Server) handleActivateProfile(w http.ResponseWriter, r *http.Request) {
 		"event":        "profile_switched",
 		"old_profile":  oldProfile,
 		"new_profile":  id,
+		"ipc_applied":  ipcApplied,
 		"timestamp":    time.Now().UTC().Format(time.RFC3339),
 	})
 
-	writeJSON(w, http.StatusOK, map[string]string{
+	resp := map[string]interface{}{
 		"status":      "ok",
 		"old_profile": oldProfile,
 		"new_profile": id,
-	})
+		"ipc_applied": ipcApplied,
+	}
+	if !ipcApplied {
+		resp["warning"] = "IPC not connected: KEM switch saved locally but not applied to daemon"
+	}
+	writeJSON(w, http.StatusOK, resp)
+}
+
+// kemIDToName maps web UI profile IDs to daemon KEM names.
+func kemIDToName(id string) string {
+	switch id {
+	case "ml-kem-768":
+		return "ML-KEM-768"
+	case "ml-kem-1024":
+		return "ML-KEM-768" // maps to same daemon KEM
+	case "saber":
+		return "Saber-GOST"
+	case "hqc-256":
+		return "HQC-128"
+	case "ecdhe-p256":
+		return "P-256-DHKEM"
+	case "gost-vko":
+		return "GOST-VKO-256"
+	default:
+		return ""
+	}
 }
 
 // benchAESGCMThroughput measures AES-256-GCM encryption throughput.

@@ -68,21 +68,30 @@ func main() {
 		IdleTimeout:  60 * time.Second,
 	}
 
-	// Always use TLS — auto-generate self-signed cert if none provided
+	// TLS 1.3 only — shared config for both cert paths
+	baseTLSConfig := &tls.Config{
+		MinVersion: tls.VersionTLS13,
+		CurvePreferences: []tls.CurveID{
+			tls.X25519,
+			tls.CurveP256,
+		},
+		CipherSuites: []uint16{
+			tls.TLS_AES_256_GCM_SHA384,
+			tls.TLS_CHACHA20_POLY1305_SHA256,
+			tls.TLS_AES_128_GCM_SHA256,
+		},
+	}
+
 	if *certFile != "" && *keyFile != "" {
-		srv.TLSConfig = &tls.Config{
-			MinVersion: tls.VersionTLS13,
-		}
+		srv.TLSConfig = baseTLSConfig
 	} else {
 		tlsCert, err := generateSelfSignedCert()
 		if err != nil {
 			slog.Error("failed to generate self-signed cert", "error", err)
 			os.Exit(1)
 		}
-		srv.TLSConfig = &tls.Config{
-			MinVersion:   tls.VersionTLS13,
-			Certificates: []tls.Certificate{tlsCert},
-		}
+		baseTLSConfig.Certificates = []tls.Certificate{tlsCert}
+		srv.TLSConfig = baseTLSConfig
 		slog.Info("generated self-signed TLS certificate (valid 1 year)")
 	}
 

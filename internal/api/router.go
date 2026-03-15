@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"gitea.mikgost.local/Nicholas/mikgost-ctl/internal/ipc"
 	"gitea.mikgost.local/Nicholas/mikgost-ctl/internal/middleware"
 	"gitea.mikgost.local/Nicholas/mikgost-ctl/internal/service"
 	"gitea.mikgost.local/Nicholas/mikgost-ctl/internal/store"
@@ -19,6 +20,7 @@ type Server struct {
 	db      *store.DB
 	jwt     *middleware.JWTManager
 	hub     *Hub
+	ipc     *ipc.Client
 	devMode bool
 }
 
@@ -26,10 +28,18 @@ func NewRouter(db *store.DB, devMode bool, distFS fs.FS) http.Handler {
 	jwtMgr := middleware.NewJWTManager()
 	hub := NewHub()
 
+	ipcClient := ipc.NewClient(ipc.DefaultSocketPath, ipc.DefaultTimeout)
+	if ipcClient.Connected() {
+		slog.Info("IPC connected to mik-gostd daemon")
+	} else {
+		slog.Warn("IPC not connected (daemon may not be running)")
+	}
+
 	s := &Server{
 		db:      db,
 		jwt:     jwtMgr,
 		hub:     hub,
+		ipc:     ipcClient,
 		devMode: devMode,
 	}
 
@@ -178,15 +188,26 @@ func (s *Server) metricsLoop() {
 		if s.hub.ClientCount() == 0 {
 			continue
 		}
+
+		// Try to get active KEM from daemon via IPC
+		kemName := activeProfileID
+		if status, err := s.ipc.Status(); err == nil {
+			kemName = status.KEM
+		}
+
 		sessions := s.db.CountActiveSessions()
-		metrics := service.CollectMetrics(activeProfileID, sessions)
+		metrics := service.CollectMetrics(kemName, sessions)
 		s.hub.Broadcast("metrics", metrics)
 	}
 }
 
 func (s *Server) handleMetricsREST(w http.ResponseWriter, r *http.Request) {
+	kemName := activeProfileID
+	if status, err := s.ipc.Status(); err == nil {
+		kemName = status.KEM
+	}
 	sessions := s.db.CountActiveSessions()
-	metrics := service.CollectMetrics(activeProfileID, sessions)
+	metrics := service.CollectMetrics(kemName, sessions)
 	writeJSON(w, http.StatusOK, metrics)
 }
 
