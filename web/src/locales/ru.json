@@ -4,6 +4,8 @@
     "crypto": "Криптография",
     "kemProfiles": "KEM-модули",
     "benchmark": "Бенчмарк",
+    "modes": "Режимы работы",
+    "modesList": "Управление",
     "tunnels": "Туннели",
     "tunnelList": "Список",
     "tunnelCreate": "Создать",

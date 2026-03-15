@@ -22,7 +22,7 @@ import Login from './pages/Login';
 import Dashboard from './pages/Dashboard';
 import KemProfiles from './pages/crypto/KemProfiles';
 import Benchmark from './pages/crypto/Benchmark';
-import TunnelList from './pages/tunnels/TunnelList';
+import OperatingModes from './pages/tunnels/TunnelList';
 import Certificates from './pages/certs/Certificates';
 import Interfaces from './pages/network/Interfaces';
 import RoutesPage from './pages/network/Routes';
@@ -59,10 +59,10 @@ export default function App() {
           ],
         },
         {
-          path: '/tunnels',
-          name: t('nav.tunnels'),
+          path: '/modes',
+          name: t('nav.modes'),
           icon: <ApiOutlined />,
-          routes: [{ path: '/tunnels', name: t('nav.tunnelList') }],
+          routes: [{ path: '/modes', name: t('nav.modesList') }],
         },
         { path: '/certs', name: t('nav.certs'), icon: <SafetyCertificateOutlined /> },
         {
@@ -173,7 +173,8 @@ export default function App() {
         <Route path="/dashboard" element={<Dashboard />} />
         <Route path="/crypto/profiles" element={<KemProfiles />} />
         <Route path="/crypto/benchmark" element={<Benchmark />} />
-        <Route path="/tunnels" element={<TunnelList />} />
+        <Route path="/modes" element={<OperatingModes />} />
+        <Route path="/tunnels" element={<Navigate to="/modes" replace />} />
         <Route path="/certs" element={<Certificates />} />
         <Route path="/network/interfaces" element={<Interfaces />} />
         <Route path="/network/routes" element={<RoutesPage />} />

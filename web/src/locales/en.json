@@ -4,6 +4,8 @@
     "crypto": "Cryptography",
     "kemProfiles": "KEM Profiles",
     "benchmark": "Benchmark",
+    "modes": "Operating Modes",
+    "modesList": "Management",
     "tunnels": "Tunnels",
     "tunnelList": "List",
     "tunnelCreate": "Create",
