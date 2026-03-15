@@ -145,6 +145,7 @@ func NewRouter(db *store.DB, devMode bool, distFS fs.FS) http.Handler {
 	// Serve React SPA
 	if distFS != nil {
 		indexHTML, _ := fs.ReadFile(distFS, "index.html")
+		indexHTMLStr := string(indexHTML)
 		fileServer := http.FileServer(http.FS(distFS))
 		r.Get("/*", func(w http.ResponseWriter, r *http.Request) {
 			path := strings.TrimPrefix(r.URL.Path, "/")
@@ -155,9 +156,14 @@ func NewRouter(db *store.DB, devMode bool, distFS fs.FS) http.Handler {
 					return
 				}
 			}
-			// SPA fallback: serve index.html for all unknown routes
+			// SPA fallback: inject CSP nonce into script tags
+			nonce := w.Header().Get("X-CSP-Nonce")
+			html := indexHTMLStr
+			if nonce != "" {
+				html = strings.ReplaceAll(html, "<script ", "<script nonce=\""+nonce+"\" ")
+			}
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
-			w.Write(indexHTML)
+			w.Write([]byte(html))
 		})
 	} else {
 		slog.Warn("no embedded frontend, API-only mode")
