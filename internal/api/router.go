@@ -68,6 +68,7 @@ func NewRouter(db *store.DB, devMode bool, distFS fs.FS) http.Handler {
 	r.Get("/metrics", s.handlePrometheusMetrics)
 	r.Get("/api/v1/openapi.json", s.handleOpenAPISpec)
 	r.Get("/api/docs", s.handleSwaggerUI)
+	r.Post("/api/v1/enroll", s.handleEnroll) // public: client enrollment via invitation token
 
 	// Authenticated routes
 	r.Group(func(r chi.Router) {
@@ -140,6 +141,29 @@ func NewRouter(db *store.DB, devMode bool, distFS fs.FS) http.Handler {
 		r.Post("/api/v1/system/diagnostics/ping", s.handlePing)
 		r.Post("/api/v1/system/diagnostics/traceroute", s.handleTraceroute)
 		r.Post("/api/v1/system/diagnostics/dns", s.handleDNSLookup)
+
+		// Peers
+		r.Get("/api/v1/peers", s.handleListPeers)
+		r.Get("/api/v1/peers/{id}", s.handleGetPeer)
+		r.With(middleware.RequireRole("operator")).Post("/api/v1/peers", s.handleCreatePeer)
+		r.With(middleware.RequireRole("operator")).Put("/api/v1/peers/{id}", s.handleUpdatePeer)
+		r.With(middleware.RequireAdmin).Post("/api/v1/peers/{id}/revoke", s.handleRevokePeer)
+		r.With(middleware.RequireAdmin).Delete("/api/v1/peers/{id}", s.handleDeletePeer)
+		r.Get("/api/v1/peers/{id}/events", s.handleGetPeerEvents)
+		r.Get("/api/v1/peers/{id}/health", s.handleGetPeerHealth)
+
+		// Invitations
+		r.Get("/api/v1/invitations", s.handleListInvitations)
+		r.Get("/api/v1/invitations/{id}", s.handleGetInvitation)
+		r.With(middleware.RequireRole("operator")).Post("/api/v1/invitations", s.handleCreateInvitation)
+		r.With(middleware.RequireAdmin).Delete("/api/v1/invitations/{id}", s.handleDeleteInvitation)
+		r.Get("/api/v1/invitations/{id}/qr", s.handleInvitationQR)
+
+		// Address pool
+		r.Get("/api/v1/network/pool", s.handleGetAddressPool)
+
+		// WebSocket for peer events
+		r.Get("/ws/peers", s.handleWebSocket)
 	})
 
 	// Serve React SPA

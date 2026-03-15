@@ -83,6 +83,61 @@ func (d *DB) migrate() error {
 		iterations INTEGER NOT NULL,
 		payload_size INTEGER NOT NULL
 	);
+
+	CREATE TABLE IF NOT EXISTS peers (
+		id TEXT PRIMARY KEY DEFAULT (lower(hex(randomblob(16)))),
+		name TEXT NOT NULL,
+		type TEXT NOT NULL CHECK(type IN ('gateway', 'client')),
+		status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','online','offline','revoked')),
+		public_key TEXT,
+		certificate TEXT,
+		endpoint TEXT,
+		allowed_ips TEXT,
+		assigned_ip TEXT,
+		kem_profile TEXT DEFAULT 'ml-kem-768',
+		last_handshake_at DATETIME,
+		last_seen_at DATETIME,
+		bytes_rx INTEGER DEFAULT 0,
+		bytes_tx INTEGER DEFAULT 0,
+		created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+		updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+		revoked_at DATETIME,
+		metadata TEXT
+	);
+
+	CREATE TABLE IF NOT EXISTS invitations (
+		id TEXT PRIMARY KEY DEFAULT (lower(hex(randomblob(16)))),
+		token_hash TEXT NOT NULL UNIQUE,
+		type TEXT NOT NULL CHECK(type IN ('gateway', 'client')),
+		name TEXT,
+		allowed_ips TEXT,
+		kem_profile TEXT DEFAULT 'ml-kem-768',
+		max_uses INTEGER DEFAULT 1,
+		used_count INTEGER DEFAULT 0,
+		expires_at DATETIME NOT NULL,
+		created_by TEXT REFERENCES users(id),
+		created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+	);
+
+	CREATE TABLE IF NOT EXISTS address_pool (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		cidr TEXT NOT NULL,
+		next_ip TEXT NOT NULL,
+		gateway_ip TEXT NOT NULL,
+		dns_servers TEXT,
+		created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+	);
+
+	CREATE TABLE IF NOT EXISTS peer_events (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		peer_id TEXT NOT NULL REFERENCES peers(id) ON DELETE CASCADE,
+		event_type TEXT NOT NULL CHECK(event_type IN (
+			'connected','disconnected','handshake_ok','handshake_fail',
+			'keepalive_timeout','rekey','kem_switch','error'
+		)),
+		details TEXT,
+		created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+	);
 	`
 	if _, err := d.Exec(schema); err != nil {
 		return fmt.Errorf("exec schema: %w", err)
@@ -96,6 +151,14 @@ func (d *DB) migrate() error {
 }
 
 func (d *DB) seedDefaults() error {
+	// Seed address pool (always, independent of user count)
+	var poolCount int
+	d.QueryRow("SELECT COUNT(*) FROM address_pool").Scan(&poolCount)
+	if poolCount == 0 {
+		d.Exec(`INSERT INTO address_pool (cidr, next_ip, gateway_ip, dns_servers) VALUES (?, ?, ?, ?)`,
+			"10.8.0.0/24", "10.8.0.2", "10.8.0.1", `["10.8.0.1"]`)
+	}
+
 	var count int
 	d.QueryRow("SELECT COUNT(*) FROM users").Scan(&count)
 	if count > 0 {
