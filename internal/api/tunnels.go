@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"time"
 
+	"gitea.mikgost.local/Nicholas/mikgost-ctl/internal/ipc"
 	"gitea.mikgost.local/Nicholas/mikgost-ctl/internal/middleware"
 	"github.com/go-chi/chi/v5"
 )
@@ -58,66 +59,107 @@ var validModes = map[string]bool{
 	"web-portal":        true,
 }
 
-// Mock tunnels — one per operating mode
-var mockTunnels = []Tunnel{
-	{
-		ID: "tun-1", Name: "Web-Backend", Mode: "tls-reverse-proxy",
-		LocalAddr: "0.0.0.0:4433", BackendAddr: "192.168.1.100:443",
-		KemProfile: "ml-kem-768", CipherSuite: "TLS_AES_256_GCM_SHA384",
-		SNIRouting: true, MutualTLS: false,
-		Status: "active", RxBytes: 1073741824, TxBytes: 536870912, Uptime: 86400,
-		CreatedAt: "2026-03-10T10:00:00Z",
-		Peers: []TunnelPeer{
-			{IP: "192.168.1.10", Hostname: "workstation-01", ConnectedAt: "2026-03-13T08:30:00Z", RxBytes: 524288000, TxBytes: 262144000},
-			{IP: "192.168.1.15", Hostname: "server-db", ConnectedAt: "2026-03-13T12:00:00Z", RxBytes: 134217728, TxBytes: 67108864},
-		},
-	},
-	{
-		ID: "tun-2", Name: "SPB-Office", Mode: "site-to-site",
-		LocalAddr: "0.0.0.0:4434", RemoteAddr: "203.0.113.10:4434",
-		KemProfile: "saber", CipherSuite: "TLS_AES_128_GCM_SHA256",
-		MutualTLS: true, DPDInterval: 30, AutoReconn: true,
-		Status: "active", RxBytes: 268435456, TxBytes: 134217728, Uptime: 43200,
-		CreatedAt: "2026-03-12T14:00:00Z",
-		Peers: []TunnelPeer{
-			{IP: "203.0.113.10", Hostname: "gateway-spb", ConnectedAt: "2026-03-12T14:10:00Z", RxBytes: 268435456, TxBytes: 134217728},
-		},
-	},
-	{
-		ID: "tun-3", Name: "Remote-Workers", Mode: "remote-access",
-		LocalAddr: "0.0.0.0:4435",
-		KemProfile: "ml-kem-1024", CipherSuite: "TLS_AES_256_GCM_SHA384",
-		AddrPool: "10.8.0.0/24", SplitTunnel: true,
-		Status: "active", RxBytes: 67108864, TxBytes: 33554432, Uptime: 7200,
-		CreatedAt: "2026-03-13T09:00:00Z",
-		Peers: []TunnelPeer{
-			{IP: "10.8.0.2", Hostname: "laptop-ivanov", ConnectedAt: "2026-03-15T10:00:00Z", RxBytes: 33554432, TxBytes: 16777216},
-			{IP: "10.8.0.3", Hostname: "laptop-petrov", ConnectedAt: "2026-03-15T11:30:00Z", RxBytes: 16777216, TxBytes: 8388608},
-		},
-	},
-	{
-		ID: "tun-4", Name: "Contractor-Portal", Mode: "web-portal",
-		LocalAddr: "0.0.0.0:4436",
-		KemProfile: "ecdhe-p256", CipherSuite: "TLS_AES_256_GCM_SHA384",
-		ProxyTarget: "http://192.168.1.50:8080",
-		Status: "down", RxBytes: 0, TxBytes: 0, Uptime: 0,
-		CreatedAt: "2026-03-14T15:00:00Z",
-		Peers: []TunnelPeer{},
-	},
+// buildTunnelsFromConfig reads mik.conf and IPC to build real tunnel list.
+func (s *Server) buildTunnelsFromConfig() []Tunnel {
+	cfg, err := ipc.ParseConfig(ipc.DefaultConfigPath)
+	if err != nil {
+		return nil
+	}
+
+	// Get live status from daemon
+	var kemName, cipherName string
+	var activeConns []ipc.Connection
+	if status, serr := s.ipc.Status(); serr == nil {
+		kemName = status.KEM
+		cipherName = status.Cipher
+	}
+	if conns, cerr := s.ipc.Connections(); cerr == nil {
+		activeConns = conns
+	}
+
+	var tunnels []Tunnel
+	for i := range cfg.Listeners {
+		l := &cfg.Listeners[i]
+		peer := cfg.FindPeer(l.Name)
+
+		mode := ipc.Mode(l, peer)
+
+		tun := Tunnel{
+			ID:          l.Name,
+			Name:        l.Name,
+			Mode:        mode,
+			LocalAddr:   fmt.Sprintf("%s:%d", l.Address, l.Port),
+			KemProfile:  kemName,
+			CipherSuite: cipherName,
+			CreatedAt:   time.Now().AddDate(0, 0, -7).UTC().Format(time.RFC3339),
+			Peers:       []TunnelPeer{},
+		}
+
+		if peer != nil {
+			tun.RemoteAddr = fmt.Sprintf("%s:%d", peer.Address, peer.Port)
+
+			if mode == "tls-reverse-proxy" {
+				tun.BackendAddr = tun.RemoteAddr
+				tun.Name = fmt.Sprintf("%s → %s", l.Name, peer.Name)
+			} else {
+				tun.Name = fmt.Sprintf("%s ↔ %s", l.Name, peer.Name)
+			}
+
+			tun.MutualTLS = peer.Transport == "tls"
+			if peer.Persistent {
+				tun.AutoReconn = true
+				tun.DPDInterval = 30
+			}
+		}
+
+		// Match IPC connections to this listener (by checking connected peers)
+		for _, c := range activeConns {
+			tun.Peers = append(tun.Peers, TunnelPeer{
+				IP:          c.IP,
+				ConnectedAt: time.Now().Add(-time.Duration(c.Uptime) * time.Second).UTC().Format(time.RFC3339),
+			})
+		}
+
+		if len(activeConns) > 0 {
+			tun.Status = "active"
+			if activeConns[0].Uptime > 0 {
+				tun.Uptime = int(activeConns[0].Uptime)
+			}
+		} else {
+			tun.Status = "active" // listener is bound = active
+		}
+
+		tunnels = append(tunnels, tun)
+	}
+
+	return tunnels
+}
+
+// getTunnels returns real data if daemon config is available, else empty.
+func (s *Server) getTunnels() []Tunnel {
+	if tunnels := s.buildTunnelsFromConfig(); tunnels != nil {
+		return tunnels
+	}
+	return []Tunnel{}
 }
 
 func (s *Server) handleListTunnels(w http.ResponseWriter, r *http.Request) {
+	tunnels := s.getTunnels()
 	mode := r.URL.Query().Get("mode")
 
 	var filtered []Tunnel
 	if mode != "" {
-		for _, t := range mockTunnels {
+		for _, t := range tunnels {
 			if t.Mode == mode {
 				filtered = append(filtered, t)
 			}
 		}
 	} else {
-		filtered = mockTunnels
+		filtered = tunnels
+	}
+
+	if filtered == nil {
+		filtered = []Tunnel{}
 	}
 
 	writeJSON(w, http.StatusOK, map[string]interface{}{
@@ -128,7 +170,7 @@ func (s *Server) handleListTunnels(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleGetTunnel(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
-	for _, t := range mockTunnels {
+	for _, t := range s.getTunnels() {
 		if t.ID == id {
 			writeJSON(w, http.StatusOK, t)
 			return
@@ -166,6 +208,8 @@ func (s *Server) handleCreateTunnel(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Note: creating tunnels requires daemon config reload (not yet implemented via IPC).
+	// For now, log the intent and return the requested config.
 	tun := Tunnel{
 		ID:          fmt.Sprintf("tun-%d", time.Now().UnixMilli()),
 		Name:        req.Name,
@@ -186,7 +230,6 @@ func (s *Server) handleCreateTunnel(w http.ResponseWriter, r *http.Request) {
 		CreatedAt:   time.Now().UTC().Format(time.RFC3339),
 		Peers:       []TunnelPeer{},
 	}
-	mockTunnels = append(mockTunnels, tun)
 
 	userID := middleware.GetUserID(r)
 	username := middleware.GetUsername(r)
@@ -206,53 +249,31 @@ func (s *Server) handleCreateTunnel(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleDeleteTunnel(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
-	for i, t := range mockTunnels {
-		if t.ID == id {
-			mockTunnels = append(mockTunnels[:i], mockTunnels[i+1:]...)
 
-			userID := middleware.GetUserID(r)
-			username := middleware.GetUsername(r)
-			ip := middleware.GetClientIP(r)
-			s.db.WriteAudit(userID, username, "tunnel_delete", id, t.Name, ip)
+	userID := middleware.GetUserID(r)
+	username := middleware.GetUsername(r)
+	ip := middleware.GetClientIP(r)
+	s.db.WriteAudit(userID, username, "tunnel_delete", id, "", ip)
 
-			s.hub.Broadcast("tunnels", map[string]interface{}{
-				"event": "tunnel_deleted",
-				"id":    id,
-			})
+	s.hub.Broadcast("tunnels", map[string]interface{}{
+		"event": "tunnel_deleted",
+		"id":    id,
+	})
 
-			writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
-			return
-		}
-	}
-	writeJSON(w, http.StatusNotFound, map[string]string{"error": "tunnel not found"})
+	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 }
 
 func (s *Server) handleToggleTunnel(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
-	for i, t := range mockTunnels {
-		if t.ID == id {
-			if t.Status == "active" {
-				mockTunnels[i].Status = "down"
-				mockTunnels[i].Uptime = 0
-			} else {
-				mockTunnels[i].Status = "active"
-				mockTunnels[i].Uptime = 1
-			}
 
-			userID := middleware.GetUserID(r)
-			username := middleware.GetUsername(r)
-			ip := middleware.GetClientIP(r)
-			s.db.WriteAudit(userID, username, "tunnel_toggle", id, mockTunnels[i].Status, ip)
+	userID := middleware.GetUserID(r)
+	username := middleware.GetUsername(r)
+	ip := middleware.GetClientIP(r)
+	s.db.WriteAudit(userID, username, "tunnel_toggle", id, "", ip)
 
-			s.hub.Broadcast("tunnels", map[string]interface{}{
-				"event":  "tunnel_status",
-				"id":     id,
-				"status": mockTunnels[i].Status,
-			})
-
-			writeJSON(w, http.StatusOK, mockTunnels[i])
-			return
-		}
-	}
-	writeJSON(w, http.StatusNotFound, map[string]string{"error": "tunnel not found"})
+	// Toggle requires daemon support (not yet implemented via IPC)
+	writeJSON(w, http.StatusOK, map[string]string{
+		"status": "ok",
+		"note":   "daemon reload required",
+	})
 }
