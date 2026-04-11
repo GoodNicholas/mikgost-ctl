@@ -27,8 +27,9 @@ import Certificates from './pages/certs/Certificates';
 import Interfaces from './pages/network/Interfaces';
 import RoutesPage from './pages/network/Routes';
 import Firewall from './pages/network/Firewall';
-import AuditLog from './pages/monitoring/AuditLog';
+import Logs from './pages/monitoring/Logs';
 import ExportSettings from './pages/monitoring/ExportSettings';
+import TunnelDetail from './pages/tunnels/TunnelDetail';
 import AnomalyDetection from './pages/security/AnomalyDetection';
 import HwRootOfTrust from './pages/security/HwRootOfTrust';
 import Users from './pages/system/Users';
@@ -174,6 +175,7 @@ export default function App() {
         <Route path="/crypto/profiles" element={<KemProfiles />} />
         <Route path="/crypto/benchmark" element={<Benchmark />} />
         <Route path="/modes" element={<OperatingModes />} />
+        <Route path="/modes/:id" element={<TunnelDetail />} />
         <Route path="/tunnels" element={<Navigate to="/modes" replace />} />
         <Route path="/certs" element={<Certificates />} />
         <Route path="/network/interfaces" element={<Interfaces />} />
@@ -181,7 +183,7 @@ export default function App() {
         <Route path="/network/firewall" element={<Firewall />} />
         <Route path="/security/anomaly" element={<AnomalyDetection />} />
         <Route path="/security/hwrot" element={<HwRootOfTrust />} />
-        <Route path="/monitoring/logs" element={<AuditLog />} />
+        <Route path="/monitoring/logs" element={<Logs />} />
         <Route path="/monitoring/export" element={<ExportSettings />} />
         <Route path="/system/users" element={<Users />} />
         <Route path="/system/backup" element={<Backup />} />

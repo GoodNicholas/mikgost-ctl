@@ -91,6 +91,10 @@ func NewRouter(db *store.DB, devMode bool, distFS fs.FS) http.Handler {
 
 		r.Get("/api/v1/logs/audit", s.handleGetAuditLogs)
 		r.Get("/api/v1/logs/audit/verify", s.handleVerifyAuditChain)
+		r.Get("/api/v1/logs/system", s.handleGetSystemLogs)
+		r.Get("/api/v1/logs/handshake", s.handleGetHandshakeLogs)
+		r.Get("/api/v1/logs/anomaly", s.handleGetAnomalyLogs)
+		r.With(middleware.RequireRole("auditor")).Get("/api/v1/logs/{category}/export", s.handleExportLogs)
 
 		r.With(middleware.RequireAdmin).Get("/api/v1/users", s.handleListUsers)
 		r.With(middleware.RequireAdmin).Post("/api/v1/users", s.handleCreateUser)

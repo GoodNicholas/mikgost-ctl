@@ -1,4 +1,5 @@
 import { useEffect, useState, useRef } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   Card, Table, Tag, Button, Space, Modal, Form, Input, Select, Steps,
   InputNumber, message, Badge, Popconfirm, Typography, Tabs, Switch,
@@ -7,7 +8,7 @@ import {
 import {
   PlusOutlined, DeleteOutlined, PlayCircleOutlined, PauseCircleOutlined,
   CloudServerOutlined, SwapOutlined, UserOutlined, GlobalOutlined,
-  WifiOutlined,
+  WifiOutlined, EyeOutlined,
 } from '@ant-design/icons';
 import api from '../../api/client';
 import { useWS } from '../../api/ws';
@@ -264,6 +265,7 @@ function ModeTable({ tunnels, mode, loading, onToggle, onDelete }: {
   onToggle: (id: string) => void;
   onDelete: (id: string) => void;
 }) {
+  const navigate = useNavigate();
   const filtered = tunnels.filter(t => t.mode === mode);
   const cfg = modeConfig[mode];
 
@@ -315,6 +317,9 @@ function ModeTable({ tunnels, mode, loading, onToggle, onDelete }: {
       title: 'Действия', key: 'actions',
       render: (_: any, r: Tunnel) => (
         <Space>
+          <Tooltip title="Подробнее">
+            <Button size="small" icon={<EyeOutlined />} onClick={() => navigate(`/modes/${r.id}`)} />
+          </Tooltip>
           <Button size="small" type={r.status === 'active' ? 'default' : 'primary'}
             icon={r.status === 'active' ? <PauseCircleOutlined /> : <PlayCircleOutlined />}
             onClick={() => onToggle(r.id)} />
