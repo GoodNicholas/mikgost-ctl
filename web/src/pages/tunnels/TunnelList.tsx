@@ -1,14 +1,16 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useRef } from 'react';
 import {
   Card, Table, Tag, Button, Space, Modal, Form, Input, Select, Steps,
   InputNumber, message, Badge, Popconfirm, Typography, Tabs, Switch,
-  Descriptions, Statistic, Row, Col, Alert,
+  Descriptions, Statistic, Row, Col, Alert, Tooltip, Empty,
 } from 'antd';
 import {
   PlusOutlined, DeleteOutlined, PlayCircleOutlined, PauseCircleOutlined,
   CloudServerOutlined, SwapOutlined, UserOutlined, GlobalOutlined,
+  WifiOutlined,
 } from '@ant-design/icons';
 import api from '../../api/client';
+import { useWS } from '../../api/ws';
 
 const { Text, Title } = Typography;
 
@@ -103,6 +105,156 @@ function formatUptime(sec: number): string {
   if (d > 0) return `${d}д ${h}ч`;
   if (h > 0) return `${h}ч ${m}м`;
   return `${m}м`;
+}
+
+interface VPNPeer {
+  session_id: string;
+  peer_id: string;
+  peer_name: string;
+  assigned_ip: string;
+  peer_addr: string;
+  bytes_rx: number;
+  bytes_tx: number;
+  packets_rx: number;
+  packets_tx: number;
+  replay_drops: number;
+  decrypt_errors: number;
+  connected_at: string;
+  last_seen: string;
+  uptime_sec: number;
+}
+
+interface VPNStatus {
+  vpn_enabled: boolean;
+  tun_name: string;
+  gateway_ip: string;
+  address_pool: string;
+  control_port: number;
+  data_port: number;
+  mtu: number;
+  active_sessions: number;
+}
+
+function VPNSessionsTab() {
+  const [peers, setPeers] = useState<VPNPeer[]>([]);
+  const [vpnStatus, setVpnStatus] = useState<VPNStatus | null>(null);
+  const [loading, setLoading] = useState(true);
+  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  const fetchData = async () => {
+    try {
+      const [peersResp, statusResp] = await Promise.all([
+        api.get('vpn/peers').json<{ count: number; peers: VPNPeer[] }>(),
+        api.get('vpn/status').json<VPNStatus>(),
+      ]);
+      setPeers(peersResp.peers ?? []);
+      setVpnStatus(statusResp);
+    } catch {
+      // daemon might be offline — show empty state
+      setPeers([]);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchData();
+    timerRef.current = setInterval(fetchData, 5000);
+    return () => { if (timerRef.current) clearInterval(timerRef.current); };
+  }, []);
+
+  // Also update on WebSocket vpn_peers_update events
+  useWS('tunnels', (msg: any) => {
+    if (msg?.event === 'vpn_peers_update' && Array.isArray(msg.peers)) {
+      setPeers(msg.peers);
+    }
+  });
+
+  const columns = [
+    {
+      title: 'Сессия', dataIndex: 'session_id', key: 'session_id', width: 120,
+      render: (id: string) => <Tag color="blue" style={{ fontFamily: 'monospace' }}>{id}</Tag>,
+    },
+    {
+      title: 'Клиент', key: 'client',
+      render: (_: any, r: VPNPeer) => (
+        <Space direction="vertical" size={0}>
+          <Text strong>{r.peer_name || r.peer_id || '—'}</Text>
+          {r.peer_id && r.peer_id !== r.peer_name && <Text type="secondary" style={{ fontSize: 11 }}>{r.peer_id}</Text>}
+        </Space>
+      ),
+    },
+    {
+      title: 'IP адрес', dataIndex: 'assigned_ip', key: 'assigned_ip', width: 130,
+      render: (ip: string) => <Text code>{ip}</Text>,
+    },
+    {
+      title: 'Трафик', key: 'traffic', width: 180,
+      render: (_: any, r: VPNPeer) => (
+        <Space direction="vertical" size={0}>
+          <Text style={{ fontSize: 12 }}>↑ {formatBytes(r.bytes_tx)}</Text>
+          <Text type="secondary" style={{ fontSize: 12 }}>↓ {formatBytes(r.bytes_rx)}</Text>
+        </Space>
+      ),
+    },
+    {
+      title: 'Пакеты', key: 'packets', width: 120,
+      render: (_: any, r: VPNPeer) => (
+        <Space direction="vertical" size={0}>
+          <Text style={{ fontSize: 12 }}>{r.packets_tx.toLocaleString()} / {r.packets_rx.toLocaleString()}</Text>
+          {(r.replay_drops > 0 || r.decrypt_errors > 0) && (
+            <Tooltip title={`replay drops: ${r.replay_drops}, decrypt errors: ${r.decrypt_errors}`}>
+              <Tag color="red" style={{ fontSize: 11 }}>⚠ ошибки</Tag>
+            </Tooltip>
+          )}
+        </Space>
+      ),
+    },
+    {
+      title: 'Аптайм', dataIndex: 'uptime_sec', key: 'uptime', width: 90,
+      render: (s: number) => formatUptime(s),
+    },
+    {
+      title: 'Последняя активность', dataIndex: 'last_seen', key: 'last_seen', width: 160,
+      render: (d: string) => d ? new Date(d).toLocaleString('ru-RU') : '—',
+    },
+  ];
+
+  if (!vpnStatus?.vpn_enabled) {
+    return (
+      <Alert
+        type="warning"
+        showIcon
+        message="VPN туннельный режим отключён"
+        description="Включите [vpn] секцию в /etc/mik-gost/mik.conf для активации VPN."
+      />
+    );
+  }
+
+  return (
+    <>
+      <Row gutter={16} style={{ marginBottom: 16 }}>
+        <Col span={4}><Statistic title="Активных сессий" value={peers.length} valueStyle={{ color: peers.length > 0 ? '#52c41a' : undefined }} /></Col>
+        <Col span={4}><Statistic title="TUN интерфейс" value={vpnStatus?.tun_name || '—'} /></Col>
+        <Col span={4}><Statistic title="Gateway IP" value={vpnStatus?.gateway_ip || '—'} /></Col>
+        <Col span={4}><Statistic title="Пул адресов" value={vpnStatus?.address_pool || '—'} /></Col>
+        <Col span={4}><Statistic title="Порт управления" value={vpnStatus?.control_port || 0} /></Col>
+        <Col span={4}><Statistic title="MTU" value={vpnStatus?.mtu || 0} /></Col>
+      </Row>
+      {peers.length === 0 ? (
+        <Empty description="Нет подключённых VPN клиентов" image={Empty.PRESENTED_IMAGE_SIMPLE} />
+      ) : (
+        <Table
+          dataSource={peers}
+          columns={columns}
+          rowKey="session_id"
+          loading={loading}
+          size="small"
+          pagination={false}
+        />
+      )}
+    </>
+  );
 }
 
 function ModeTable({ tunnels, mode, loading, onToggle, onDelete }: {
@@ -219,6 +371,7 @@ export default function TunnelList() {
   const [wizardStep, setWizardStep] = useState(0);
   const [activeMode, setActiveMode] = useState<ModeKey>('tls-reverse-proxy');
   const [form] = Form.useForm();
+  const [activeTab, setActiveTab] = useState<string>('tls-reverse-proxy');
 
   const fetchTunnels = async () => {
     try {
@@ -335,45 +488,61 @@ export default function TunnelList() {
 
   const cfg = modeConfig[activeMode];
 
-  const tabItems = (Object.keys(modeConfig) as ModeKey[]).map((mode) => {
-    const mc = modeConfig[mode];
-    const count = tunnels.filter(t => t.mode === mode).length;
-    const active = tunnels.filter(t => t.mode === mode && t.status === 'active').length;
-    return {
-      key: mode,
+  const tabItems = [
+    ...(Object.keys(modeConfig) as ModeKey[]).map((mode) => {
+      const mc = modeConfig[mode];
+      const count = tunnels.filter(t => t.mode === mode).length;
+      const active = tunnels.filter(t => t.mode === mode && t.status === 'active').length;
+      return {
+        key: mode,
+        label: (
+          <span>
+            {mc.icon} {mc.label}{' '}
+            <Tag color={active > 0 ? mc.color : 'default'} style={{ marginLeft: 4 }}>
+              {active}/{count}
+            </Tag>
+          </span>
+        ),
+        children: (
+          <ModeTable
+            tunnels={tunnels}
+            mode={mode}
+            loading={loading}
+            onToggle={handleToggle}
+            onDelete={handleDelete}
+          />
+        ),
+      };
+    }),
+    {
+      key: 'vpn-sessions',
       label: (
         <span>
-          {mc.icon} {mc.label}{' '}
-          <Tag color={active > 0 ? mc.color : 'default'} style={{ marginLeft: 4 }}>
-            {active}/{count}
-          </Tag>
+          <WifiOutlined /> VPN Сессии
         </span>
       ),
-      children: (
-        <ModeTable
-          tunnels={tunnels}
-          mode={mode}
-          loading={loading}
-          onToggle={handleToggle}
-          onDelete={handleDelete}
-        />
-      ),
-    };
-  });
+      children: <VPNSessionsTab />,
+    },
+  ];
 
   return (
     <div>
       <Card
         title={<Title level={4} style={{ margin: 0 }}>Режимы работы криптошлюза</Title>}
         extra={
-          <Button type="primary" icon={<PlusOutlined />} onClick={openCreateWizard}>
-            Создать {cfg.label}
-          </Button>
+          activeTab !== 'vpn-sessions' ? (
+            <Button type="primary" icon={<PlusOutlined />} onClick={openCreateWizard}>
+              Создать {cfg.label}
+            </Button>
+          ) : null
         }
       >
         <Tabs
-          activeKey={activeMode}
-          onChange={(k) => setActiveMode(k as ModeKey)}
+          activeKey={activeTab}
+          onChange={(k) => {
+            setActiveTab(k);
+            if (k !== 'vpn-sessions') setActiveMode(k as ModeKey);
+          }}
           items={tabItems}
           type="card"
         />

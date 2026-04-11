@@ -98,6 +98,13 @@ func NewRouter(db *store.DB, devMode bool, distFS fs.FS) http.Handler {
 		r.With(middleware.RequireAdmin).Delete("/api/v1/users/{id}", s.handleDeleteUser)
 
 		r.Get("/ws/metrics", s.handleWebSocket)
+		r.Get("/ws/tunnels", s.handleWebSocket)
+		r.Get("/ws/anomaly", s.handleWebSocket)
+		r.Get("/ws/hwrot", s.handleWebSocket)
+
+		// VPN subsystem
+		r.Get("/api/v1/vpn/status", s.handleVPNStatus)
+		r.Get("/api/v1/vpn/peers", s.handleVPNPeers)
 
 		// Tunnels
 		r.Get("/api/v1/tunnels", s.handleListTunnels)
@@ -212,22 +219,36 @@ func (s *Server) seedAdminPassword() {
 
 func (s *Server) metricsLoop() {
 	ticker := time.NewTicker(1 * time.Second)
+	vpnTicker := time.NewTicker(5 * time.Second)
 	defer ticker.Stop()
+	defer vpnTicker.Stop()
 
-	for range ticker.C {
-		if s.hub.ClientCount() == 0 {
-			continue
+	for {
+		select {
+		case <-ticker.C:
+			if s.hub.ClientCount() == 0 {
+				continue
+			}
+			kemName := activeProfileID
+			if status, err := s.ipc.Status(); err == nil {
+				kemName = status.KEM
+			}
+			sessions := s.db.CountActiveSessions()
+			metrics := service.CollectMetrics(kemName, sessions)
+			s.hub.Broadcast("metrics", metrics)
+
+		case <-vpnTicker.C:
+			if s.hub.ClientCount() == 0 {
+				continue
+			}
+			if peers, err := s.ipc.VPNPeers(); err == nil {
+				s.hub.Broadcast("tunnels", map[string]interface{}{
+					"event":      "vpn_peers_update",
+					"active_vpn": len(peers),
+					"peers":      peers,
+				})
+			}
 		}
-
-		// Try to get active KEM from daemon via IPC
-		kemName := activeProfileID
-		if status, err := s.ipc.Status(); err == nil {
-			kemName = status.KEM
-		}
-
-		sessions := s.db.CountActiveSessions()
-		metrics := service.CollectMetrics(kemName, sessions)
-		s.hub.Broadcast("metrics", metrics)
 	}
 }
 

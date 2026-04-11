@@ -243,3 +243,70 @@ func (c *Client) SetHash(name string) error {
 func (c *Client) Connected() bool {
 	return c.Ping() == nil
 }
+
+// VPNStatus holds the VPN subsystem status from the daemon.
+type VPNStatus struct {
+	VPNEnabled     bool   `json:"vpn_enabled"`
+	TunName        string `json:"tun_name"`
+	GatewayIP      string `json:"gateway_ip"`
+	AddressPool    string `json:"address_pool"`
+	ControlPort    int    `json:"control_port"`
+	DataPort       int    `json:"data_port"`
+	MTU            int    `json:"mtu"`
+	ActiveSessions int    `json:"active_sessions"`
+}
+
+// VPNPeer represents a connected VPN client session.
+type VPNPeer struct {
+	SessionID    string `json:"session_id"`
+	PeerID       string `json:"peer_id"`
+	PeerName     string `json:"peer_name"`
+	AssignedIP   string `json:"assigned_ip"`
+	PeerAddr     string `json:"peer_addr"`
+	BytesRx      uint64 `json:"bytes_rx"`
+	BytesTx      uint64 `json:"bytes_tx"`
+	PacketsRx    uint64 `json:"packets_rx"`
+	PacketsTx    uint64 `json:"packets_tx"`
+	ReplayDrops  uint64 `json:"replay_drops"`
+	DecryptErrors uint64 `json:"decrypt_errors"`
+	ConnectedAt  int64  `json:"connected_at"`
+	LastSeen     int64  `json:"last_seen"`
+}
+
+// VPNStatus returns the VPN subsystem status from the daemon.
+func (c *Client) VPNStatus() (*VPNStatus, error) {
+	resp, err := c.call(map[string]interface{}{"cmd": "vpn_status"})
+	if err != nil {
+		return nil, err
+	}
+	if ok, _ := resp["ok"].(bool); !ok {
+		return nil, fmt.Errorf("daemon error: %v", resp["error"])
+	}
+	data, _ := json.Marshal(resp)
+	var s VPNStatus
+	json.Unmarshal(data, &s)
+	return &s, nil
+}
+
+// VPNPeers returns the list of connected VPN peers.
+func (c *Client) VPNPeers() ([]VPNPeer, error) {
+	resp, err := c.call(map[string]interface{}{"cmd": "vpn_peers"})
+	if err != nil {
+		return nil, err
+	}
+	if ok, _ := resp["ok"].(bool); !ok {
+		return nil, fmt.Errorf("daemon error: %v", resp["error"])
+	}
+	peers, ok := resp["peers"].([]interface{})
+	if !ok {
+		return []VPNPeer{}, nil
+	}
+	var result []VPNPeer
+	for _, item := range peers {
+		data, _ := json.Marshal(item)
+		var p VPNPeer
+		json.Unmarshal(data, &p)
+		result = append(result, p)
+	}
+	return result, nil
+}

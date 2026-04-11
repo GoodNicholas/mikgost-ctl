@@ -118,6 +118,14 @@ class WebSocketClient {
     }
   }
 
+  unsubscribe(channel: string, handler: MessageHandler) {
+    const handlers = this.handlers.get(channel);
+    if (handlers) {
+      const idx = handlers.indexOf(handler);
+      if (idx !== -1) handlers.splice(idx, 1);
+    }
+  }
+
   disconnect() {
     this.stopPolling();
     if (this.reconnectTimer) {
@@ -130,3 +138,15 @@ class WebSocketClient {
 }
 
 export const wsClient = new WebSocketClient();
+
+// useWS — React hook: subscribe to a WebSocket channel while component is mounted.
+// handler is called with the `data` field of each incoming message.
+import { useEffect } from 'react';
+
+export function useWS(channel: string, handler: MessageHandler) {
+  useEffect(() => {
+    wsClient.subscribe(channel, handler);
+    return () => wsClient.unsubscribe(channel, handler);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [channel]);
+}
